@@ -45,7 +45,7 @@ Change translation with the box at the top right. Included, all free to use:
     BM   Yoruba - Bibeli Mimo 1900 (the classic Crowther Bible)
     YOR  Yoruba - Bibeli Mimo Yoruba Ode-Oni (modern, Biblica)
 Typing works the same in every Bible, including Yoruba (type "John 3:16").
-Who owns each Bible is listed in Settings & vMix > Bibles (never projected).
+Who owns each Bible is listed in Settings > Bibles (never projected).
 
 NIV, NKJV, ESV, NLT, AMP: these are owned by publishers and are not included.
 Buying a printed Bible does not give the right to project it or stream it.
@@ -57,7 +57,7 @@ Light or dark look: click "Theme" at the top right (Auto follows Windows).
 
 TEXT SIZE
 ---------
-Settings & vMix > How the text looks:
+Settings > Text & Look:
     Text size - Full screen ..... for the projector and vMix full screen
     Text size - Lower third ..... for the vMix lower third
 Pick a percentage: 100% is normal, 120% is bigger, 80% is smaller.
@@ -86,21 +86,70 @@ LONG VERSES
 Long verses are not shrunk to tiny writing. They are split into parts at a
 natural pause (comma, full stop). The reference shows "(1/3)" and the words end
 with "..." when more is coming. Press Next (right arrow) for the next part.
-Change this in Settings & vMix > How the text looks > "Long verses".
+Change this in Settings > Text & Look > "Long verses".
 
 
 BACKGROUNDS
 -----------
-Settings & vMix > Background: click a ready-made background, a plain colour,
-or "+ Add picture or video" to use your own photo (JPG/PNG) or video
-(MP4/WebM), best 1920 x 1080. Videos loop silently. Point at a video tile to
-see it move. (The small preview shows a still frame, to save the computer's
-power - the projector and vMix play the real video.)
-If a video plays on the projector but not in vMix, save it as WebM instead of
-MP4 (or play the video in vMix itself as its own input under the words).
-"Darken picture" keeps the words easy to read on a bright photo.
-The projector always uses it. vMix uses it when you pick "Background" with
-"Full screen". Your pictures are kept in the "backgrounds" folder.
+Media > Background library: 28 gradients (16 deep ones), 8 photos (light and
+objects only, no people), 6 moving backgrounds made by the app, and your own
+pictures and videos. Click one and choose what it is for: Bible verses,
+Songs & hymns, the Countdown, or everything. "Show it on screen now" puts it
+up on its own. "Darken photos" keeps the words easy to read.
+Videos (MP4/WebM, best 1920 x 1080) loop silently. If a video plays on the
+projector but not in vMix, save it as WebM instead of MP4.
+The projector always uses the background. vMix uses it when the look on the
+right is "Full screen" + "B - Background".
+Your pictures and videos are kept in the "backgrounds" folder.
+
+
+ORDER OF SERVICE (Service tab)
+------------------------------
+Build the order once: Welcome, Countdown, Opening Prayer, Praise & Worship,
+Bible Reading, Announcements, Tithes & Offering, Sermon, songs, verses,
+pictures or your own words. Click an item to change its words, design
+(Praise & Worship has 4: A Gold Glory, B Stage Light, C Echo, D Deep Glory),
+style (Bold / Classic / Fresh), lettering and background.
+DOUBLE-CLICK an item to put it on screen. F4 (or "Next item") goes to the
+next one. Drag items to change the order. It saves by itself; "New" starts
+a new service with the usual order, "Copy as new" keeps last week's.
+In Songs, "+ Add to Order of Service" adds the open song.
+
+
+PICTURES AND VIDEOS (Media tab)
+-------------------------------
+"+ Add pictures or videos", then DOUBLE-CLICK one to show it full screen
+with no words. Play / Pause / Restart, Loop, Sound and Fit are on the right.
+"Get more graphics": links to websites with free church graphics. Download
+what you like for your church, then click "Import downloaded files".
+Those files stay on your computer; they are not part of Church Presenter.
+
+
+TIMERS (Timer tab)
+------------------
+Countdown: 5/10/15/30 minutes or "until 09:00", with your own message.
+"Show on screen" shows it with the Countdown graphic. When it reaches 0:00
+it can go straight to the first Order of Service item.
+Sermon timer: counts up; orange 5 minutes before the planned end, red after.
+Shows on the phone remote, and if you tick it, small in a corner of the
+projector or the stream. Clock: the time of day, same choices.
+
+
+PHONE REMOTE
+------------
+Settings > Phone remote. Any phone on the church Wi-Fi (operator, pastor or
+anyone helping) opens the address shown there in Chrome and types the PIN.
+It can type a verse or hymn, Prev / Next / Clear, tap Order of Service items,
+and run the timers. "Big view for the pulpit" shows the sermon timer large.
+Needs network mode (Settings > vMix & Network > "On another computer").
+
+
+UPDATES
+-------
+Settings > Help & About > "Check for updates". When a new version is ready
+(also shown at the top as "Update available"), click "Install version ..."
+- it downloads, installs and opens again by itself. Your songs, services,
+pictures and settings are kept. Nothing to uninstall.
 
 
 SMALL WINDOW NEXT TO vMIX
@@ -178,12 +227,12 @@ The change shows in vMix straight away. The vMix address always stays the same.
 (These switches are for the vMix/stream picture. The projector window is
 always full screen on a plain background.)
 
-The same addresses are on the "Settings & vMix" tab with Copy buttons.
+The same addresses are in Settings > vMix & Network with Copy buttons.
 
 vMIX ON A DIFFERENT COMPUTER (e.g. one laptop for Church Presenter, one for vMix)
   Both computers must be on the same network (same router, switch or Wi-Fi).
   On the CHURCH PRESENTER computer:
-    1. Settings & vMix > "Where is vMix?" > choose "On another computer".
+    1. Settings > vMix & Network > "Where is vMix?" > choose "On another computer".
        (The app restarts itself in a few seconds.)
     2. Click "Allow through Windows Firewall" and click "Yes" in the Windows box.
        (Only needed once. If Windows asks for a password, an administrator of
@@ -200,7 +249,7 @@ vMIX ON A DIFFERENT COMPUTER (e.g. one laptop for Church Presenter, one for vMix
   Other computers can only VIEW the words - they can never control the app.
 
 Other way (optional): your own vMix title design
-  If you already have a GT title you like, Settings & vMix tab >
+  If you already have a GT title you like, Settings > vMix & Network >
   tick "Send text to a vMix title" > in "vMix computer" type the vMix
   computer's address (127.0.0.1 if vMix is on this same computer) >
   "Find my vMix titles" > pick the title
