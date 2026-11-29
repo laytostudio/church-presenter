@@ -1,0 +1,263 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Church Presenter - Output</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/web/fonts.css">
+<link rel="stylesheet" href="/web/motion.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; cursor: none; }
+  body { font-family: var(--font, "Segoe UI"), Arial, sans-serif; color: var(--color, #fff); }
+  #stage { position: absolute; inset: 0; }
+  .fade { opacity: 0; transition: opacity .15s ease; }
+  .fade.on { opacity: 1; }
+  #bgwrap, #shade, #dim, #mediaLayer { position: absolute; inset: 0; }
+  #dim { background: var(--lower-bg, rgba(0,0,0,.72)); }
+  #mediaLayer video, #mediaLayer img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #tpl { position: absolute; inset: 0; }
+  #box { position: absolute; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; }
+  #text { white-space: pre-line; line-height: 1.22; }
+  #ref { font-weight: 600; opacity: .9; margin-top: .45em; font-size: .55em; }
+  .ref-above #ref { order: -1; margin: 0 0 .45em; }
+  .ref-end #ref { display: inline; font-size: .62em; margin: 0 0 0 .4em; }
+  #corner { position: absolute; right: 2.2vw; bottom: 2.2vh; font: 600 2.2vmin "Segoe UI", sans-serif; opacity: .85; }
+  .bold #text, .bold #ref { font-weight: 700; }
+  .shadow #text, .shadow #ref { text-shadow: 0 0.04em 0.12em rgba(0,0,0,.9), 0 0 0.5em rgba(0,0,0,.5); }
+  .strong #text, .strong #ref, .strong #corner {
+    text-shadow: 0.035em 0 0 #000, -0.035em 0 0 #000, 0 0.035em 0 #000, 0 -0.035em 0 #000,
+      0.025em 0.025em 0 #000, -0.025em 0.025em 0 #000, 0.025em -0.025em 0 #000, -0.025em -0.025em 0 #000,
+      0 0.06em 0.06em #000, 0 0.08em 0.2em #000, 0 0 0.45em rgba(0,0,0,.95), 0 0 0.9em rgba(0,0,0,.8); }
+  .full #box { inset: 5% 5.5%; text-align: center; align-items: center; }
+  .lower #box { left: 4%; right: 4%; bottom: 5%; height: 30%; padding: 1.6% 2.6%; border-radius: 14px; text-align: center; align-items: center; }
+  .lower.boxed #box { background: var(--lower-bg, rgba(0,0,0,.72)); }
+  #timers { position: absolute; right: 2vw; top: 2vh; display: flex; flex-direction: column; align-items: flex-end; gap: 1vh; font-family: "Segoe UI", sans-serif; }
+  .tchip { background: rgba(0,0,0,.6); color: #fff; border-radius: 1.2vmin; padding: .6vmin 1.6vmin; font-size: 3.4vmin; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tchip.warn { background: rgba(217,119,87,.9); } .tchip.over { background: rgba(200,40,50,.92); }
+</style>
+<script src="/web/library.js"></script>
+</head>
+<body>
+<div id="stage">
+  <div id="bgwrap" class="fade"><div id="bg"></div></div>
+  <div id="shade" class="fade"></div>
+  <div id="dim" class="fade"></div>
+  <div id="mediaLayer" class="fade"></div>
+  <div id="tpl" class="fade"></div>
+  <div id="box" class="fade"><div id="fit"><div id="text"></div><div id="ref"></div></div><div id="corner"></div></div>
+  <div id="timers"></div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+// "layout=lower" (or "stream") = the vMix / live stream output, switched from the app; "layout=full" = projector.
+const isStream = ["lower", "stream"].includes(params.get("layout"));
+const stillOnly = params.get("preview") === "1";
+let layout = isStream ? "lower" : "full";
+let display = {}, live = { kind: "clear" }, version = -1, timer = null, clockOffset = 0;
+const $ = (id) => document.getElementById(id);
+const box = $("box"), fit = $("fit"), textEl = $("text"), refEl = $("ref"), cornerEl = $("corner");
+let bgSpec = null, hideTimer = null, countdownTick = null;
+
+// dim: darken photos and videos behind words so they stay readable (Settings: bg_dim)
+function setBackground(spec, dim) {
+  const key = (spec || "none") + "|" + (dim || 0);
+  if (key === bgSpec) return;
+  bgSpec = key;
+  CP.applyBackground($("bg"), spec || "none", { still: stillOnly, dim: dim || 0 });
+}
+const dimFor = (spec) => /^(photo|file|motion:sky)/.test(spec || "") ? (display.bg_dim ?? 30) / 100 : 0;
+
+function defaultBgFor(kind) {
+  const b = display.backgrounds || {};
+  if (kind === "song") return b.song || b.bible || "color:#000000";
+  return b.bible || "color:#000000";
+}
+
+function applyDisplay() {
+  const r = document.documentElement.style;
+  r.setProperty("--font", `"${display.font || "Segoe UI"}"`);
+  r.setProperty("--color", display.color || "#fff");
+  r.setProperty("--lower-bg", display.lower_bg || "rgba(0,0,0,.72)");
+  document.body.classList.toggle("shadow", display.shadow !== false);
+  document.body.classList.toggle("bold", display.bold !== false);
+  if (isStream) layout = display.stream_layout === "full" ? "full" : "lower";
+  document.body.classList.toggle("full", layout === "full");
+  document.body.classList.toggle("lower", layout === "lower");
+  render(true);
+}
+
+// what the words sit on, for Bible verses / songs / text
+function textBackdrop() {
+  const style = display.stream_style || "shadow";
+  if (!isStream) return { bg: live.bg || defaultBgFor(live.kind), dim: false, boxed: false, strong: false };
+  if (layout === "lower") return { bg: "none", dim: false, boxed: style !== "shadow", strong: style === "shadow" };
+  if (style === "picture") return { bg: live.bg || defaultBgFor(live.kind), dim: false, boxed: false, strong: true };
+  if (style === "box") return { bg: "none", dim: true, boxed: false, strong: false };
+  return { bg: "none", dim: false, boxed: false, strong: true };
+}
+
+function fitText() {
+  const pct = (layout === "lower" ? display.size_lower : display.size_full) || 100;
+  const max = (layout === "lower" ? 56 : 90) * innerHeight / 1080 * pct / 100;
+  if (layout === "lower") {
+    for (const h of [30, 38, 46]) { box.style.height = h + "%"; if (fitAt(max) >= max * 0.72) return; }
+    return;
+  }
+  box.style.height = "";
+  fitAt(max);
+}
+function fitAt(max) {
+  let lo = 8, hi = Math.max(12, max);
+  const fits = () => fit.scrollHeight <= box.clientHeight - parseFloat(getComputedStyle(box).paddingTop) * 2 + 1 && fit.scrollWidth <= box.clientWidth;
+  fit.style.fontSize = hi + "px";
+  if (fits()) return hi;
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; fit.style.fontSize = mid + "px"; if (fits()) lo = mid; else hi = mid; }
+  fit.style.fontSize = lo + "px";
+  return lo;
+}
+
+function show(id, on) { $(id).classList.toggle("on", !!on); }
+
+function fmt(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : String(m).padStart(2, "0")) + ":" + String(s).padStart(2, "0");
+}
+const now = () => Date.now() / 1000 + clockOffset;
+
+function renderTemplateLive(tplData, words) {
+  const tpl = CP.templateById(tplData.id) || CP.TEMPLATES[0];
+  setBackground(tplData.bg || tpl.bg);
+  $("shade").style.background = (tplData.bg && tplData.bg !== tpl.bg) ? "rgba(0,0,0,.25)" : (tpl.shade || "none");
+  CP.renderTemplate($("tpl"), tpl, { layout: tplData.layout, lettering: tplData.lettering, words: words || tplData.words, width: innerWidth });
+}
+
+function render(force) {
+  clearTimeout(hideTimer);
+  clearInterval(countdownTick);
+  const kind = live.kind;
+  // reset layers
+  show("tpl", false); show("mediaLayer", kind === "media"); show("shade", false); show("dim", false);
+  if (kind !== "media") $("mediaLayer").replaceChildren();
+  if (kind === "clear" || (!live.text && ["bible", "song", "text"].includes(kind))) {
+    show("box", false);
+    // projector keeps its normal background; the stream goes see-through
+    if (!isStream) { const d = defaultBgFor("bible"); setBackground(d, dimFor(d)); show("bgwrap", true); } else show("bgwrap", false);
+    return;
+  }
+  if (kind === "background") {      // a background shown on its own, no words
+    show("box", false);
+    setBackground(live.bg || "color:#000000");
+    show("bgwrap", true);
+    return;
+  }
+  if (kind === "template") {
+    show("box", false);
+    renderTemplateLive(live.template || {}, null);
+    show("bgwrap", true); show("shade", true); show("tpl", true);
+    return;
+  }
+  if (kind === "countdown") {
+    show("box", false);
+    const c = (display.backgrounds || {}).countdown;
+    const tplData = { id: "countdown", ...(live.template || {}) };
+    if (c && c !== "template" && !tplData.bg) tplData.bg = c;
+    const tick = () => {
+      const cd = timer && timer.countdown;
+      let rem = 0;
+      if (cd) rem = cd.state === "running" ? cd.ends - now() : cd.state === "paused" ? cd.remaining : 0;
+      renderTemplateLive(tplData, { top: (cd && cd.message) || "SERVICE STARTS IN", main: fmt(rem), sub: (cd && cd.sub) || "" });
+    };
+    tick();
+    countdownTick = setInterval(tick, 250);
+    show("bgwrap", true); show("shade", true); show("tpl", true);
+    return;
+  }
+  if (kind === "media") {
+    show("box", false);
+    const m = live.media || {};
+    setBackground("color:#000000");
+    show("bgwrap", true);
+    const layer = $("mediaLayer");
+    const fitMode = m.fit === "contain" ? "contain" : "cover";
+    if (!layer.dataset.file || layer.dataset.file !== m.file || force) {
+      layer.dataset.file = m.file || "";
+      layer.replaceChildren();
+      if (CP.isVideo(m.file)) {
+        const v = document.createElement("video");
+        v.src = CP.fileUrl(m.file) + (stillOnly ? "#t=1" : "");
+        v.loop = !!m.loop; v.muted = stillOnly || !m.sound; v.playsInline = true; v.style.objectFit = fitMode;
+        if (!stillOnly) { v.autoplay = true; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }
+        layer.append(v);
+      } else {
+        const i = document.createElement("img"); i.src = CP.fileUrl(m.file); i.style.objectFit = fitMode; layer.append(i);
+      }
+    }
+    const v = layer.querySelector("video");
+    if (v && m.action === "pause") v.pause();
+    if (v && m.action === "play") v.play().catch(() => {});
+    if (v && m.action === "restart") { v.currentTime = 0; v.play().catch(() => {}); }
+    if (v) { v.loop = !!m.loop; v.muted = stillOnly || !m.sound; }
+    return;
+  }
+  // Bible verse, song slide or plain text
+  const bd = textBackdrop();
+  if (bd.bg === "none") show("bgwrap", false); else { setBackground(bd.bg, dimFor(bd.bg)); show("bgwrap", true); }
+  document.body.classList.toggle("boxed", bd.boxed);
+  document.body.classList.toggle("strong", bd.strong || (!isStream && /^(photo|file|motion)/.test(bd.bg || "")));
+  show("dim", bd.dim);
+  const refPos = (layout === "lower" ? display.ref_lower : display.ref_full) || (display.show_reference === false ? "none" : "under");
+  document.body.classList.toggle("ref-above", refPos === "above");
+  document.body.classList.toggle("ref-end", refPos === "end");
+  const swap = () => {
+    let t = live.text;
+    if (live.kind === "song" && display.uppercase_songs) t = t.toUpperCase();
+    textEl.textContent = t;
+    const ref = live.kind === "bible" ? (live.reference || "") : "";
+    refEl.textContent = (refPos === "corner" || refPos === "none") ? "" : ref;
+    refEl.style.display = refEl.textContent ? "" : "none";
+    if (refPos === "end" && refEl.textContent) { textEl.style.display = "inline"; } else textEl.style.display = "";
+    cornerEl.textContent = refPos === "corner" ? ref : "";
+    fitText();
+    show("box", true);
+  };
+  if (box.classList.contains("on") && !force) { show("box", false); hideTimer = setTimeout(swap, 110); }
+  else swap();
+}
+
+function renderTimers() {
+  const wrap = $("timers");
+  wrap.replaceChildren();
+  if (!timer || stillOnly) return;
+  const where = isStream ? "show_stream" : "show_projector";
+  const sm = timer.sermon, ck = timer.clock;
+  if (sm && sm[where] && sm.state !== "stopped") {
+    const el = (sm.state === "running" ? now() - sm.started : sm.elapsed);
+    const left = sm.planned * 60 - el;
+    const c = document.createElement("div");
+    c.className = "tchip" + (left < 0 ? " over" : left < 300 ? " warn" : "");
+    c.textContent = fmt(el) + " / " + fmt(sm.planned * 60);
+    wrap.append(c);
+  }
+  if (ck && ck[where]) {
+    const c = document.createElement("div"); c.className = "tchip";
+    c.textContent = new Date((now()) * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    wrap.append(c);
+  }
+}
+setInterval(renderTimers, 500);
+
+function connect() {
+  const es = new EventSource("/api/events?role=output");
+  es.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "display") { display = m.display; applyDisplay(); }
+    else if (m.type === "live" && m.version !== version) { version = m.version; live = m; render(false); }
+    else if (m.type === "timer") { timer = m.timer; clockOffset = m.now - Date.now() / 1000; renderTimers(); }
+  };
+}
+addEventListener("resize", () => render(true));
+connect();
+</script>
+</body>
+</html>

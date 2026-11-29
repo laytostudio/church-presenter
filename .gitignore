@@ -1,0 +1,11 @@
+# your own things on this computer (never published)
+data/
+backgrounds/
+my bibles/
+# built files
+Setup files/
+tools/cache/
+__pycache__/
+*.pyc
+*.part
+*.log

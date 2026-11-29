@@ -1,0 +1,227 @@
+CHURCH PRESENTER - HOW TO USE
+=============================
+
+START THE APP
+-------------
+Double-click the "Church Presenter" icon on the Desktop
+(or "Start Church Presenter.bat" in this folder).
+  - It works like normal software: no black window. The Church Presenter
+    window opens after a second or two.
+  - To quit: just close the Church Presenter window. The app stops by itself
+    a few seconds later. (The projector window and vMix keep the last words
+    on screen until you start the app again - then they carry on by themselves.)
+  - Opened it twice by mistake? No problem - you just get the window again.
+  - If the window ever does not open, look in the file
+    data\church-presenter.log in this folder for what went wrong.
+Nothing to install: it uses Python and Microsoft Edge.
+
+
+SHOW A BIBLE VERSE (the fast way)
+---------------------------------
+Just start typing, then press Enter. The verse goes on screen at once.
+    John 3:16        jn 3 16        1 cor 13 4-7        ps 23
+Already in a chapter? Type only the verse number and Enter:   16  (Enter)
+Another chapter of the same book?                             5:3 (Enter)
+
+Or with the mouse: click the book, click the chapter, click the verse.
+One click on a verse = on screen. Shift+click another verse = several verses.
+
+Keys:
+    Right arrow / Down / Space .... next verse (or next song slide)
+    Left arrow / Up ............... previous
+    Esc ........................... clear the screen
+    Enter on an empty box ......... put the last verse back after clearing
+    F1 = Bible     F2 = Songs     F3 = vMix lower third <-> full screen
+
+Type words instead of a reference (e.g. "shepherd want") to search the Bible
+and your songs.
+
+Change translation with the box at the top right. Included, all free to use:
+    KJV  King James Version            WEB  World English Bible (modern)
+    BSB  Berean Standard Bible (modern) LSV  Literal Standard Version (modern)
+    FBV  Free Bible Version (modern)   BBE  Bible in Basic English (simple)
+    ASV  American Standard Version     YLT  Young's Literal Translation
+    DBY  Darby Translation             WBT  Webster Bible
+    BM   Yoruba - Bibeli Mimo 1900 (the classic Crowther Bible)
+    YOR  Yoruba - Bibeli Mimo Yoruba Ode-Oni (modern, Biblica)
+Typing works the same in every Bible, including Yoruba (type "John 3:16").
+Who owns each Bible is listed in Settings & vMix > Bibles (never projected).
+
+NIV, NKJV, ESV, NLT, AMP: these are owned by publishers and are not included.
+Buying a printed Bible does not give the right to project it or stream it.
+If your church gets a licence and a file, put it in the "my bibles" folder
+(see "Your own Bible translation" below) and it works like the others.
+
+Light or dark look: click "Theme" at the top right (Auto follows Windows).
+
+
+TEXT SIZE
+---------
+Settings & vMix > How the text looks:
+    Text size - Full screen ..... for the projector and vMix full screen
+    Text size - Lower third ..... for the vMix lower third
+Pick a percentage: 100% is normal, 120% is bigger, 80% is smaller.
+Set them once. Each look keeps its own size, so switching between Lower third
+and Full screen during the service needs no other change.
+
+
+THE 1900 YORUBA BIBLE (BM) - PLEASE READ
+---------------------------------------
+This is the classic Bibeli Mimo (1900). It is free to use, but its words were
+read by computer from an old scanned book, so some verses have small spelling
+mistakes, and about 570 verses (2 in 100) are missing.
+  - To fix a verse: point at it in the verse list and click the small pencil
+    button on the right, correct the words, and Save verse.
+  - A missing verse shows "(missing - click the pencil to type it in)".
+  - Your corrections are saved on this computer for good.
+Tip: check the verses for Sunday the day before and fix any mistakes.
+Note: today's Bible Society of Nigeria Bibeli Mimo has a revised (1959) New
+Testament, so some New Testament wording may differ from the church's Bibles.
+(Only BM can be edited. The other Bibles stay exactly as their publishers
+made them.)
+
+
+LONG VERSES
+-----------
+Long verses are not shrunk to tiny writing. They are split into parts at a
+natural pause (comma, full stop). The reference shows "(1/3)" and the words end
+with "..." when more is coming. Press Next (right arrow) for the next part.
+Change this in Settings & vMix > How the text looks > "Long verses".
+
+
+BACKGROUNDS
+-----------
+Settings & vMix > Background: click a ready-made background, a plain colour,
+or "+ Add picture or video" to use your own photo (JPG/PNG) or video
+(MP4/WebM), best 1920 x 1080. Videos loop silently. Point at a video tile to
+see it move. (The small preview shows a still frame, to save the computer's
+power - the projector and vMix play the real video.)
+If a video plays on the projector but not in vMix, save it as WebM instead of
+MP4 (or play the video in vMix itself as its own input under the words).
+"Darken picture" keeps the words easy to read on a bright photo.
+The projector always uses it. vMix uses it when you pick "Background" with
+"Full screen". Your pictures are kept in the "backgrounds" folder.
+
+
+SMALL WINDOW NEXT TO vMIX
+-------------------------
+You can make the Church Presenter window small (for example half the screen,
+beside vMix). The screen rearranges itself and keeps the most important things,
+in this order:
+  1. the type box (John 3:16 + Enter)
+  2. LIVE / OFF, what is on screen, and Prev / Clear / Next
+  3. the verses
+  4. book and chapter - as two drop-down lists when the window is narrow
+  5. the vMix look switches - behind the small "Look" button
+  6. the preview, Projector and Theme buttons - hidden when very small
+     (Projector and Theme are also in Settings > "Projector and app look")
+  7. the Recent list - hidden first
+Your keys (Enter, arrows, Esc, F3) work the same at every size.
+
+
+HYMNS
+-----
+Included: "Sacred Songs and Solos" (Sankey, 1,200 hymns) - the classic hymn
+book many of the old hymns sung in Nigerian churches come from.
+Show a hymn by number - type and press Enter:
+    sss 23      (SSS = Sacred Songs and Solos)
+    hymn 23     (or h 23)
+Or type words: "blessed assurance", "what a friend" ...
+The chorus is repeated after every verse, so just press -> to go through it.
+
+The words came from an old scanned book, so a few may have spelling
+mistakes. To fix one: open the hymn > Edit > change the words > Save song.
+You can also add, remove or reorder verses there.
+(26 of the 1,200 could not be separated and sit inside the hymn before them.)
+
+Add your church's own hymn book: + New song, and type the book's name in
+"Hymn book" and the hymn's number in "Number". A new book appears in the
+list, and its short code is its first letters (e.g. "Redemption Hymnal" = RH,
+so "rh 12" + Enter). Each book is a folder inside "songs".
+
+
+SONGS
+-----
+Songs tab > "+ New song" > give a title and paste the words.
+Leave an EMPTY LINE between slides. Put [Chorus] or [Verse 2] on its own line
+at the top of a slide to label it. Click a slide to show it, arrows to move on.
+Songs are plain text files in the "songs" folder.
+
+
+PROJECTOR
+---------
+Click "Projector window" (top right). If a second screen (projector/TV) is
+connected, the output opens full screen on it. Otherwise drag the window to
+the projector and press F11.
+
+
+CONNECT TO vMIX  (recommended way: Browser input)
+-------------------------------------------------
+1. Start Church Presenter first.
+2. In vMix: Add Input > Web Browser.
+3. Address:   http://127.0.0.1:5100/output?layout=lower&bg=transparent
+   Size: 1920 x 1080. Click OK.
+4. Put that input on an Overlay (e.g. click the "1" overlay button under it)
+   and leave it on. When you clear the screen in Church Presenter it simply
+   becomes see-through, so nothing shows.
+CHANGE THE vMIX LOOK DURING THE SERVICE (no need to touch vMix)
+On the right side of Church Presenter, under "vMix / stream look":
+    Lower third | Full screen ... where the words sit on the video
+                                  (or press F3 to switch back and forth)
+    Shadow | Dark box | Background
+        Shadow ..... see-through, just bold words with a deep black outline
+        Dark box ... a dark band behind the words (in Full screen it darkens
+                     the whole picture)
+        Background . your chosen background behind the words. Works with
+                     Full screen (in Lower third it uses the dark box).
+The change shows in vMix straight away. The vMix address always stays the same.
+(These switches are for the vMix/stream picture. The projector window is
+always full screen on a plain background.)
+
+The same addresses are on the "Settings & vMix" tab with Copy buttons.
+
+vMIX ON A DIFFERENT COMPUTER (e.g. one laptop for Church Presenter, one for vMix)
+  Both computers must be on the same network (same router, switch or Wi-Fi).
+  On the CHURCH PRESENTER computer:
+    1. Settings & vMix > "Where is vMix?" > choose "On another computer".
+       (The app restarts itself in a few seconds.)
+    2. Click "Allow through Windows Firewall" and click "Yes" in the Windows box.
+       (Only needed once. If Windows asks for a password, an administrator of
+       that laptop must type it.)
+    3. Click "Copy" next to the address shown, e.g.
+          http://192.168.1.25:5100/output?layout=lower&bg=transparent
+       (send it to yourself, or just read it and type it on the vMix computer)
+  On the VMIX computer:
+    4. Add Input > Web Browser > paste/type that address > OK.
+  Still nothing? On the Church Presenter computer open Windows Settings >
+  Network & internet > your network > choose "Private network". Then try again.
+  If the number address changes another day (routers sometimes give a new one),
+  use the address with the computer's name instead (also shown in step 3).
+  Other computers can only VIEW the words - they can never control the app.
+
+Other way (optional): your own vMix title design
+  If you already have a GT title you like, Settings & vMix tab >
+  tick "Send text to a vMix title" > in "vMix computer" type the vMix
+  computer's address (127.0.0.1 if vMix is on this same computer) >
+  "Find my vMix titles" > pick the title
+  and its text field(s). Turn on vMix > Settings > Web Controller first.
+  "Auto show/hide on overlay" makes the title come on and go off by itself.
+
+
+YOUR OWN BIBLE TRANSLATION
+--------------------------
+Only add translations your church has the rights to use (NIV, NKJV, ESV etc.
+are copyrighted). Put the file in the "my bibles" folder and restart.
+Accepted: a .csv file with columns  book, chapter, verse, text
+          (book can be a name like "John" or a number 1-66), or a .json Bible.
+To record who owns it (shown only in Settings, never projected), add a text
+file with the same name ending in .about.txt, e.g. NIV.csv + NIV.about.txt:
+    Name: New International Version (NIV)
+    Copyright Biblica, Inc. Used under licence no. ....
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+- Screen says it can't reach the app: the black window was closed. Start again.
+- vMix shows nothing: check the Browser input address, and that the app is
+  running. Right-click the input in vMix > Refresh.
