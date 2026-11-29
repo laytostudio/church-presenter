@@ -17,3 +17,11 @@ No administrator password is needed. Updates install themselves from inside the 
   pushes and creates the GitHub Release that installed copies update from.
 
 Credits for photos, fonts, Bibles and hymn books are in the app: Settings › Help & About › Credits & sources.
+
+## Included texts and their licences
+* Public domain: KJV (Crown rights apply in the UK), WEB, BSB, ASV, BBE, YLT, Darby, Webster, Yoruba 1900,
+  and the hymn book *Sacred Songs and Solos*.
+* CC BY-SA 4.0: Free Bible Version (© 2018 Dr. Jonathan Gallagher); Literal Standard Version
+  (© 2020 Covenant Press and the Covenant Christian Coalition); Biblica® Open Yoruba Contemporary Bible
+  (© 2009, 2017 Biblica, Inc.; Biblica® is a trademark of Biblica, Inc.).
+* Photos: Unsplash licence (photographers are named in the app). Fonts: SIL Open Font License 1.1.
