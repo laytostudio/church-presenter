@@ -264,13 +264,26 @@ function buildBooks() {
     const btn = el("button", "book " + (i < 39 ? "ot" : "nt"), SHORT[i] || b.name.slice(0, 4));
     btn.title = b.name;
     btn.dataset.i = i;
-    btn.onclick = () => showChapter(i, 0, true);
+    btn.onclick = () => { showChapter(i, 0, true); openChapters(); };
     (i < 39 ? ot : nt).append(btn);
   });
   // drop-down version for small windows
   $("bookSel").replaceChildren(...bible().books.map((b, i) => new Option(b.name, i)));
 }
 $("bookSel").onchange = (e) => showChapter(+e.target.value, 0, true);
+// The chapter numbers only appear after you click a book (or the chapter name above the verses),
+// and close again when you pick a chapter - so the verses, Preview and Live get the room.
+function openChapters() {
+  const p = $("chapPanel");
+  p.style.left = document.querySelector("#tab-bible .books").offsetWidth + "px";
+  p.classList.add("open");
+  p.querySelector("button.active")?.scrollIntoView({ block: "nearest" });
+}
+function closeChapters() { $("chapPanel").classList.remove("open"); }
+$("chapClose").onclick = closeChapters;
+$("verseTitle").onclick = () => $("chapPanel").classList.contains("open") ? closeChapters() : openChapters();
+$("verseList").addEventListener("mousedown", closeChapters);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("chapPanel").classList.contains("open")) { closeChapters(); e.stopImmediatePropagation(); } }, true);
 $("chapSel").onchange = (e) => showChapter(nav.book, +e.target.value, true);
 function showChapter(book, chapter, fromClick) {
   const b = bible().books[book];
@@ -282,10 +295,10 @@ function showChapter(book, chapter, fromClick) {
   const grid = $("chapGrid");
   grid.replaceChildren(...b.chapters.map((_, c) => {
     const btn = el("button", c === chapter ? "active" : "", c + 1);
-    btn.onclick = () => showChapter(book, c, true);
+    btn.onclick = () => { showChapter(book, c, true); closeChapters(); };
     return btn;
   }));
-  $("verseTitle").textContent = `${b.name} ${chapter + 1}`;
+  $("verseTitle").textContent = `${b.name} ${chapter + 1} ▾`;
   $("bookSel").value = String(book);
   $("chapSel").replaceChildren(...b.chapters.map((_, c) => new Option(`Chapter ${c + 1}`, c)));
   $("chapSel").value = String(chapter);
@@ -533,7 +546,7 @@ function computeResults(q) {
   if (r && !r.error) {
     const b = bible().books[r.book];
     if (r.chapter == null) {
-      out.push({ ref: b.name, text: `Open ${b.name} (${b.chapters.length} chapters)`, kind: "Book", run: () => { switchTab("bible"); showChapter(r.book, 0, true); } });
+      out.push({ ref: b.name, text: `Open ${b.name} (${b.chapters.length} chapters)`, kind: "Book", run: () => { switchTab("bible"); showChapter(r.book, 0, true); openChapters(); } });
     } else if (r.v1 == null) {
       out.push({ ref: `${b.name} ${r.chapter + 1}`, text: b.chapters[r.chapter][0], kind: "Show verse 1", run: () => { switchTab("bible"); showVerses(r.book, r.chapter, 1, 1); } });
     } else {

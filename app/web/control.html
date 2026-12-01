@@ -51,12 +51,12 @@
       <div class="col-title">New Testament</div>
       <div id="ntBooks" class="book-grid"></div>
     </div>
-    <div class="col chapters">
-      <div class="col-title" id="chapTitle">Chapter</div>
+    <div class="col chapters" id="chapPanel">
+      <div class="col-title"><span id="chapTitle">Chapter</span><button id="chapClose" class="small ghost" title="Close">×</button></div>
       <div id="chapGrid" class="num-grid"></div>
     </div>
     <div class="col verses">
-      <div class="col-title"><span id="verseTitle">Verses</span><span class="hint">Click = preview · Double-click = live · Shift+click = several verses</span></div>
+      <div class="col-title"><button id="verseTitle" class="small chap-btn" title="Choose another chapter">Verses ▾</button><span class="hint">Click = preview · Double-click = live · Shift+click = several verses</span></div>
       <div id="verseList" class="verse-list"></div>
     </div>
   </div>
