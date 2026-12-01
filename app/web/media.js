@@ -49,26 +49,26 @@ function renderMedia() {
     };
     acts.append(bgb, del);
     t.append(sw, nm, acts);
-    t.title = "Double-click to show it on screen";
-    t.onclick = () => { mediaSel = name; renderMedia(); };
-    t.ondblclick = () => { mediaSel = name; showMedia(name); };
+    t.title = "Click = preview · Double-click = show it on screen";
+    t.onclick = () => { mediaSel = name; showMedia(name); renderMedia(); };
+    t.ondblclick = () => { mediaSel = name; live(() => showMedia(name)); };
     return t;
   }));
 }
 function mediaOpts() { return { loop: $("mLoop").checked, sound: $("mSound").checked, fit: $("mFit").value }; }
 function showMedia(file, cur, action) {
-  mediaLive = { file, ...mediaOpts() };
-  if (action) mediaLive.action = action;
-  goLive("media", "", "", cur || { kind: "media", file }, (CP.isVideo(file) ? "Video · " : "Picture · ") + file.replace(/\.[^.]+$/, ""), { media: mediaLive });
-  renderMediaNow(); renderMedia();
+  const media = { file, ...mediaOpts() };
+  if (action) media.action = action;
+  goLive("media", "", "", cur || { kind: "media", file }, (CP.isVideo(file) ? "Video · " : "Picture · ") + file.replace(/\.[^.]+$/, ""), { media });
 }
+hooks.medialive.push((media) => { mediaLive = media; renderMediaNow(); renderMedia(); });
 function renderMediaNow() {
   const on = mediaLive && cursor && (cursor.kind === "media" || (cursor.kind === "plan" && svc.items[cursor.index]?.type === "media")) && !cursor.cleared;
   $("mediaNow").textContent = on ? mediaLive.file : "No picture or video showing.";
   for (const id of ["mPlay", "mPause", "mRestart"]) $(id).disabled = !(on && CP.isVideo(mediaLive.file));
 }
 hooks.live.push(() => { renderMediaNow(); });
-const resend = (action) => { if (mediaLive && !cursor?.cleared) showMedia(mediaLive.file, cursor, action); };
+const resend = (action) => { if (mediaLive && !cursor?.cleared) live(() => showMedia(mediaLive.file, cursor, action)); };
 $("mPlay").onclick = () => resend("play");
 $("mPause").onclick = () => resend("pause");
 $("mRestart").onclick = () => resend("restart");
@@ -150,7 +150,7 @@ document.querySelectorAll("#usePick [data-for]").forEach((b) => b.onclick = asyn
   const f = b.dataset.for, spec = usePickSpec;
   $("usePick").classList.add("hidden");
   $("usePreview").replaceChildren();
-  if (f === "show") { goLive("background", "", "", { kind: "background" }, CP.label(spec), { bg: spec }); return; }
+  if (f === "show") { live(() => goLive("background", "", "", { kind: "background" }, CP.label(spec), { bg: spec })); return; }
   const set = f === "all" ? { bible: spec, song: spec, countdown: spec } : { [f]: spec };
   await saveSome({ display: { backgrounds: set } });
   renderLibrary();

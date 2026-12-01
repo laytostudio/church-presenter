@@ -94,13 +94,62 @@ function refText(book, chapter, v1, v2) {
 
 // ---------------------------------------------------------------- going live
 // extra: {template, media, bg, label} for Order of Service graphics, pictures/videos and the countdown
-async function goLive(kind, text, reference, newCursor, label, extra) {
-  cursor = newCursor;
-  updateLiveUI(reference || label);
-  api("/api/show", { kind, text, reference, ...(label ? { label } : {}), ...(extra || {}) }).catch(() => toast("Could not reach Church Presenter. Please start it again."));
+// PREVIEW FIRST: a single click only puts things in the Preview panel. Double-click, the "Go live" button,
+// a click on the preview picture, or Enter in the empty type box sends it to the projector and vMix.
+// Next / Previous (arrows) move the LIVE verse or slide on air, as before.
+let sendTo = "preview";          // where the next show... call goes; live() switches it for one action
+let pending = null;              // what is in Preview: {kind, text, reference, cursor, label, extra, hist, plan}
+let planContext = null;          // Order of Service item being shown (set by service.js)
+const previewFirst = () => (settings?.click_to || "preview") !== "live";
+function live(fn) { const old = sendTo; sendTo = "live"; try { return fn(); } finally { sendTo = old; } }
+function goLive(kind, text, reference, newCursor, label, extra, hist) {
+  const item = { kind, text, reference, cursor: newCursor, label: label || "", extra: extra || {}, hist, plan: planContext };
+  if (sendTo === "preview" && previewFirst()) { setPreview(item); return; }
+  sendLive(item);
+}
+function sendLive(item) {
+  cursor = item.cursor;
+  if (item.hist) addHistory(item.hist);
+  if (item.plan != null) runHooks("planlive", item.plan);
+  if (item.kind === "media") runHooks("medialive", item.extra.media);
+  updateLiveUI(item.reference || item.label);
+  if (pending) { pending.onAir = samePlace(pending.cursor, cursor); renderPreviewInfo(); }
+  api("/api/show", { kind: item.kind, text: item.text, reference: item.reference, ...(item.label ? { label: item.label } : {}), ...item.extra })
+    .catch(() => toast("Could not reach Church Presenter. Please start it again."));
+}
+function samePlace(a, b) { return !!a && !!b && !b.cleared && JSON.stringify({ ...a, cleared: 0 }) === JSON.stringify({ ...b, cleared: 0 }); }
+function setPreview(item) {
+  pending = item;
+  pending.onAir = samePlace(item.cursor, cursor);
+  postPreview();
+  renderPreviewInfo();
+  markVerses(); markSlides(); runHooks("preview", item);
+}
+function postPreview() {
+  const f = $("pvFrame");
+  if (!f || !f.contentWindow) return;
+  const p = pending;
+  f.contentWindow.postMessage(p ? { type: "live", kind: p.kind, text: p.text, reference: p.reference, label: p.label, ...p.extra, version: Date.now() }
+    : { type: "live", kind: "clear", version: Date.now() }, location.origin);
+}
+function renderPreviewInfo() {
+  const p = pending;
+  $("pvLabel").textContent = p ? (p.reference || p.label || "Ready") : "Click a verse, song or item to see it here first";
+  $("pvGo").disabled = !p;
+  $("pvGo").textContent = p && p.onAir ? "On air ✓" : "Go live ▶";
+  $("pvGo").classList.toggle("primary", !!p && !p.onAir);
+  $("pvBox").classList.toggle("has", !!p && !p.onAir);
+  $("pvLabel2").textContent = p ? (p.onAir ? "on air" : (p.reference || p.label || "Ready")) : "—";
+  $("pvGo2").disabled = !p || p.onAir; $("pvGo2").classList.toggle("primary", !!p && !p.onAir);
+}
+// send what is in Preview to the projector and vMix
+function goLivePreview() {
+  if (!pending) return false;
+  sendLive(pending);
+  return true;
 }
 // other parts of the screen (Order of Service, Media, Timer) plug in here
-const hooks = { step: [], message: [], settings: [], live: [] };
+const hooks = { step: [], message: [], settings: [], live: [], preview: [], planlive: [], medialive: [] };
 const runHooks = (name, ...a) => { for (const f of hooks[name]) { try { if (f(...a)) return true; } catch (e) { console.error(e); } } return false; };
 // Long text -> parts of about `limit` letters, broken at a natural pause (. ; : , ) so words stay big.
 function splitLong(text, limit) {
@@ -130,8 +179,8 @@ function showVerses(book, chapter, v1, v2, part = 0) {
   const ref = refText(book, chapter, v1, v2);
   const more = pieces.length > 1 ? `  (${part + 1}/${pieces.length})` : "";
   const text = pieces[part] + (part < pieces.length - 1 ? " …" : "");
-  goLive("bible", text, `${ref} (${bibleId})${more}`, { kind: "bible", bible: bibleId, book, chapter, v1, v2, part, parts: pieces.length });
-  addHistory({ type: "bible", label: ref, bible: bibleId, book, chapter, v1, v2, preview: ch[v1 - 1] });
+  goLive("bible", text, `${ref} (${bibleId})${more}`, { kind: "bible", bible: bibleId, book, chapter, v1, v2, part, parts: pieces.length }, "", null,
+    { type: "bible", label: ref, bible: bibleId, book, chapter, v1, v2, preview: ch[v1 - 1] });
   if (nav.book !== book || nav.chapter !== chapter) showChapter(book, chapter, false);
   else markVerses();
   scrollToVerse(v1);
@@ -139,8 +188,8 @@ function showVerses(book, chapter, v1, v2, part = 0) {
 function showSlide(song, index) {
   const slides = splitSlides(song.lyrics);
   if (!slides[index]) return;
-  goLive("song", slides[index].text, "", { kind: "song", id: song.id, index }, `${songName(song)} — ${slides[index].label || "slide " + (index + 1)}`);
-  addHistory({ type: "song", label: songName(song), id: song.id, index, preview: slides[index].text.split("\n")[0] });
+  goLive("song", slides[index].text, "", { kind: "song", id: song.id, index }, `${songName(song)} — ${slides[index].label || "slide " + (index + 1)}`, null,
+    { type: "song", label: songName(song), id: song.id, index, preview: slides[index].text.split("\n")[0] });
   markSlides();
 }
 function clearScreen() {
@@ -148,7 +197,8 @@ function clearScreen() {
   updateLiveUI(null);
   api("/api/clear", {});
 }
-function step(dir) {
+function step(dir) { live(() => stepLive(dir)); }
+function stepLive(dir) {
   if (!cursor) return;
   if (cursor.kind === "bible") {
     const b = bible();
@@ -195,10 +245,13 @@ function renderHistory() {
   box.replaceChildren(...history.map((h) => {
     const row = el("div", "hist");
     row.append(el("span", null, h.label), el("span", null, h.preview || ""));
-    row.onclick = () => {
+    const show = () => {
       if (h.type === "bible") { nav.book = h.book; showVerses(h.book, h.chapter, h.v1, h.v2); }
       else { const s = songById(h.id) || songs.find((x) => x.title === h.title); if (s) { openSong(s); showSlide(s, h.index || 0); } }
     };
+    row.onclick = show;
+    row.ondblclick = () => live(show);
+    row.title = "Click = preview · Double-click = live";
     return row;
   }));
 }
@@ -271,6 +324,11 @@ $("verseList").addEventListener("click", (e) => {
     showVerses(nav.book, nav.chapter, v, v);
   }
 });
+$("verseList").addEventListener("dblclick", (e) => {
+  const row = e.target.closest(".verse");
+  if (!row || e.target.closest(".vedit") || !pending || pending.kind !== "bible") return;
+  goLivePreview();       // the verse(s) the clicks just put in Preview
+});
 // ---- correcting a verse (only Bibles marked editable, like the scanned 1900 Yoruba)
 let veTarget = null;
 function openVerseEditor(book, chapter, v) {
@@ -303,6 +361,8 @@ function markVerses() {
     const v = +r.dataset.v, inside = isCursor && v >= cursor.v1 && v <= (cursor.v2 || cursor.v1);
     r.classList.toggle("live", !!(live && inside));
     r.classList.toggle("cursor", !!(inside && !live));
+    const pc = pending && !pending.onAir && pending.kind === "bible" ? pending.cursor : null;
+    r.classList.toggle("pv", !!(pc && pc.bible === bibleId && pc.book === nav.book && pc.chapter === nav.chapter && v >= pc.v1 && v <= (pc.v2 || pc.v1)));
   });
 }
 function scrollToVerse(v) {
@@ -376,9 +436,9 @@ document.querySelectorAll("#songSection button").forEach((b) => b.onclick = () =
 document.querySelectorAll("#songSection button").forEach((b) => b.classList.toggle("on", b.dataset.v === songSection));
 $("newSong2").onclick = () => openEditor(null);
 function clearSongView() { currentSong = null; $("songTitle").textContent = "Pick a song"; $("slides").replaceChildren(); ["editSong", "deleteSong", "songToPlan"].forEach((id) => $(id).classList.add("hidden")); }
-function openSong(s) {
+function openSong(s, stay) {
   currentSong = s;
-  switchTab("songs");
+  if (!stay) switchTab("songs");
   $("songTitle").textContent = (s.book ? `${s.book} · ` : "") + songName(s);
   ["editSong", "deleteSong", "songToPlan"].forEach((id) => $(id).classList.remove("hidden"));
   const slides = splitSlides(s.lyrics);
@@ -389,6 +449,8 @@ function openSong(s) {
     lab.append(el("span", null, sl.label || `Slide ${i + 1}`), el("span", null, i + 1));
     card.append(lab, el("div", null, sl.text));
     card.onclick = () => showSlide(s, i);
+    card.ondblclick = () => live(() => showSlide(s, i));
+    card.title = "Click = preview · Double-click = live";
     return card;
   }));
   renderSongList();
@@ -397,6 +459,8 @@ function openSong(s) {
 function markSlides() {
   document.querySelectorAll("#slides .slide").forEach((c) => {
     c.classList.toggle("live", !!(cursor && cursor.kind === "song" && !cursor.cleared && currentSong && cursor.id === currentSong.id && cursor.index === +c.dataset.i));
+    const pc = pending && !pending.onAir && pending.kind === "song" ? pending.cursor : null;
+    c.classList.toggle("pv", !!(pc && currentSong && pc.id === currentSong.id && pc.index === +c.dataset.i));
   });
 }
 function openEditor(song) {
@@ -552,6 +616,7 @@ cmd.addEventListener("keydown", (e) => {
     if (!results.length && cmd.value.trim()) { results = computeResults(cmd.value); sel = 0; }
     if (results.length) runSelected();
     else if (cmd.value.trim()) toast("Nothing found for that.");
+    else if (pending && !pending.onAir && previewFirst()) goLivePreview();   // empty box + Enter = send the Preview live
     else if (cursor && cursor.cleared) step(1); // empty box + Enter = put the last verse/slide back
   } else if (e.key === "ArrowDown" && results.length) { e.preventDefault(); sel = Math.min(sel + 1, results.length - 1); renderResults(); }
   else if (e.key === "ArrowUp" && results.length) { e.preventDefault(); sel = Math.max(sel - 1, 0); renderResults(); }
@@ -570,7 +635,8 @@ document.addEventListener("keydown", (e) => {
   const typing = (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT");
   if (e.key === "F1") { e.preventDefault(); switchTab("bible"); cmd.focus(); return; }
   if (e.key === "F2") { e.preventDefault(); switchTab("songs"); return; }
-  if (e.key === "F4") { e.preventDefault(); runHooks("message", { type: "command", cmd: "nextitem" }); return; }
+  if (e.key === "F4") { e.preventDefault(); live(() => runHooks("message", { type: "command", cmd: "nextitem" })); return; }
+  if (e.key === "Enter" && e.ctrlKey && !document.querySelector(".modal:not(.hidden)")) { e.preventDefault(); goLivePreview(); return; }
   if (e.key === "F3") { e.preventDefault(); setLook("stream_layout", settings.display.stream_layout === "full" ? "lower" : "full"); return; }
   if (!$("editor").classList.contains("hidden")) { if (e.key === "Escape") $("edCancel").click(); return; }
   if (!$("verseEditor").classList.contains("hidden")) { if (e.key === "Escape") $("veCancel").click(); return; }
@@ -578,7 +644,7 @@ document.addEventListener("keydown", (e) => {
   if (!$("wizard").classList.contains("hidden")) return;
   if (typing) return;
   if (e.key === "Escape") { e.preventDefault(); clearScreen(); return; }
-  if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); runHooks("message", { type: "command", cmd: "nextitem" }); return; }
+  if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); live(() => runHooks("message", { type: "command", cmd: "nextitem" })); return; }
   if (["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key)) { e.preventDefault(); step(1); return; }
   if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) { e.preventDefault(); step(-1); return; }
   if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && /[\w]/.test(e.key)) { cmd.focus(); cmd.value = ""; }
@@ -594,22 +660,29 @@ $("prevBtn").onclick = () => step(-1);
 $("nextBtn").onclick = () => step(1);
 $("clearBtn").onclick = clearScreen;
 document.querySelectorAll("#live button").forEach((b) => b.addEventListener("mouseup", () => b.blur()));
-document.querySelectorAll(".segbtn").forEach((b) => b.onclick = () => {
-  document.querySelectorAll(".segbtn").forEach((x) => x.classList.toggle("active", x === b));
-  $("previewFrame").src = "/output?preview=1&layout=" + b.dataset.prev;
-});
+// Projector / Stream: which output the two small pictures (Preview and Live) show
+function setPreviewLayout(lay) {
+  document.querySelectorAll(".segbtn").forEach((x) => x.classList.toggle("active", x.dataset.prev === lay));
+  if (!$("previewFrame").src.includes("layout=" + lay)) $("previewFrame").src = "/output?preview=1&layout=" + lay;
+  if (!$("pvFrame").src.includes("layout=" + lay)) $("pvFrame").src = "/output?preview=1&feed=local&layout=" + lay;
+}
+document.querySelectorAll(".segbtn").forEach((b) => b.onclick = () => setPreviewLayout(b.dataset.prev));
 function scalePreview() {
-  const box = document.querySelector(".preview");
-  $("previewFrame").style.transform = `scale(${box.clientWidth / 1920})`;
+  document.querySelectorAll(".preview").forEach((box) => { const f = box.querySelector("iframe"); if (f) f.style.transform = `scale(${box.clientWidth / 1920})`; });
 }
 addEventListener("resize", scalePreview);
-try { new ResizeObserver(scalePreview).observe(document.querySelector(".preview")); } catch {}
+try { const ro = new ResizeObserver(scalePreview); document.querySelectorAll(".preview").forEach((b) => ro.observe(b)); } catch {}
+// Preview panel: click the picture or "Go live" to put it on the projector and vMix
+$("pvFrame").addEventListener("load", () => setTimeout(postPreview, 300));
+$("pvBox").onclick = () => { if (!goLivePreview()) toast("Click a verse, song or item first — it shows here, then click here to go live."); };
+$("pvGo").onclick = $("pvGo2").onclick = goLivePreview;
+renderPreviewInfo();
 $("projectorBtn").onclick = $("projectorBtn2").onclick = async () => { const r = await api("/api/projector", {}); toast(r.message || "Opened."); };
 // small windows: the look switches hide behind a "Look" button
 $("lookToggle").onclick = () => $("live").classList.toggle("show-look");
 // small windows: a shorter hint in the type box
 const smallScreen = matchMedia("(max-width: 640px)");
-const setHint = () => { $("cmd").placeholder = smallScreen.matches ? "Type John 3:16 + Enter" : "Type  John 3:16  or  jn 3 16  and press Enter.  Already in a chapter? Just type the verse number (16) and Enter."; };
+const setHint = () => { $("cmd").placeholder = smallScreen.matches ? "John 3:16 + Enter, Enter again = live" : "Type  John 3:16  (or just 16)  + Enter = Preview  ·  Enter again = on screen"; };
 smallScreen.addEventListener("change", setHint); setHint();
 $("bibleSelect").onchange = (e) => loadBible(e.target.value);
 
@@ -636,8 +709,7 @@ async function setLook(key, value) {
   settings = await api("/api/settings", { display: d });
   markLook();
   // show the stream look in the little preview so you can see the change
-  document.querySelectorAll(".segbtn").forEach((x) => x.classList.toggle("active", x.dataset.prev === "lower"));
-  if (!$("previewFrame").src.includes("layout=lower")) $("previewFrame").src = "/output?preview=1&layout=lower";
+  setPreviewLayout("lower");
 }
 document.querySelectorAll("#layoutSeg button").forEach((b) => b.onclick = () => setLook("stream_layout", b.dataset.v));
 $("styleSel").onchange = (e) => setLook("stream_style", e.target.value);
@@ -678,7 +750,8 @@ function watchConnection() {
   };
 }
 // the phone remote asks; this screen does the work (so it works exactly like typing here)
-function remoteCommand(m) {
+function remoteCommand(m) { live(() => remoteCommandLive(m)); }   // the phone has no preview: straight to live
+function remoteCommandLive(m) {
   if (m.cmd === "next") step(1);
   else if (m.cmd === "prev") step(-1);
   else if (m.cmd === "query" && m.q) {

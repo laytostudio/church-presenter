@@ -175,9 +175,18 @@ $("wizNext").onclick = async () => {
   cmd.focus();
 };
 $("wizAgain").onclick = openWizard;
+// click = Preview first (safe for live streams) or straight on screen (version 1 behaviour)
+$("clickTo").onchange = async () => {
+  await saveSome({ click_to: $("clickTo").value });
+  if ($("clickTo").value === "live") { pending = null; postPreview(); renderPreviewInfo(); }
+  document.body.classList.toggle("no-preview", $("clickTo").value === "live");
+  toast($("clickTo").value === "live" ? "One click now puts things on screen straight away." : "Click = Preview, double-click = on screen.");
+};
 
 ready.then(async () => {
   loadVersion();
+  $("clickTo").value = settings.click_to === "live" ? "live" : "preview";
+  document.body.classList.toggle("no-preview", settings.click_to === "live");
   if (!settings.first_run_done) openWizard();
   if (settings.auto_update_check !== false) {
     const last = store.get("updChecked", 0);

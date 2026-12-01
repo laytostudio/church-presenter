@@ -63,19 +63,20 @@ function renderItems() {
   const box = $("svcItems");
   $("svcEmpty").classList.toggle("hidden", svc.items.length > 0);
   box.replaceChildren(...svc.items.map((it, i) => {
-    const row = el("div", "svc-item" + (i === svc.selected ? " sel" : "") + (i === svc.current ? " live" : ""));
+    const row = el("div", "svc-item" + (i === svc.selected ? " sel" : "") + (i === svc.current ? " live" : "") + (isPv(i) ? " pv" : ""));
     row.draggable = true; row.dataset.i = i;
     row.append(el("span", "svc-n", i + 1), swatch(it));
     const t = el("span", "svc-t");
     t.append(el("b", null, it.name || svcTypeLabel[it.type]), el("small", null, svcDetail(it)));
     row.append(t, el("span", "svc-type", svcTypeLabel[it.type]));
-    const show = el("button", "small", "Show");
-    show.onclick = (e) => { e.stopPropagation(); svcShow(i); };
+    const show = el("button", "small", "Live ▶"); show.title = "Put it on screen now";
+    show.onclick = (e) => { e.stopPropagation(); svcShow(i, true); };
     const x = el("button", "small ghost", "×"); x.title = "Remove from the order";
     x.onclick = (e) => { e.stopPropagation(); svc.items.splice(i, 1); if (svc.selected >= svc.items.length) svc.selected = svc.items.length - 1; if (svc.current === i) svc.current = -1; else if (svc.current > i) svc.current--; svcChanged(); renderEditor(); };
     row.append(show, x);
-    row.onclick = () => svcSelect(i);
-    row.ondblclick = () => svcShow(i);
+    row.onclick = () => { svcSelect(i); svcShow(i); };
+    row.ondblclick = () => svcShow(i, true);
+    row.title = "Click = preview and edit · Double-click = live";
     row.ondragstart = (e) => { e.dataTransfer.setData("text/plain", String(i)); row.classList.add("drag"); };
     row.ondragend = () => row.classList.remove("drag");
     row.ondragover = (e) => { e.preventDefault(); row.classList.add("over"); };
@@ -106,16 +107,17 @@ function renderMini() {
   const box = $("planMini");
   if (!svc.items.length) { box.replaceChildren(el("div", "muted pad-s", "Build your Order of Service in the Service tab.")); return; }
   box.replaceChildren(...svc.items.map((it, i) => {
-    const r = el("div", "mini-item" + (i === svc.current ? " live" : ""));
+    const r = el("div", "mini-item" + (i === svc.current ? " live" : "") + (isPv(i) ? " pv" : ""));
     r.append(el("span", "svc-n", i + 1), swatch(it), el("span", null, it.name || svcTypeLabel[it.type]));
-    r.title = "Double-click to put it on screen";
-    r.ondblclick = () => svcShow(i);
-    r.onclick = () => { svcSelect(i, true); };
+    r.title = "Click = preview · Double-click = live";
+    r.ondblclick = () => svcShow(i, true);
+    r.onclick = () => { svcSelect(i, true); svcShow(i); };
     return r;
   }));
   box.querySelector(".live")?.scrollIntoView({ block: "nearest" });
 }
-function svcSelect(i, quiet) { svc.selected = i; renderItems(); if (!quiet) renderEditor(); else renderEditor(); }
+function svcSelect(i) { svc.selected = i; renderItems(); renderEditor(); }
+const isPv = (i) => !!pending && !pending.onAir && pending.plan === i;
 
 // ---- editor (right side of the Service tab)
 function bgOptions(selectEl, value, firstLabel) {
@@ -204,7 +206,7 @@ function renderEditor() {
     parts.push(field("Words", ta));
   }
   const btns = el("div", "row-btns");
-  const show = el("button", "primary", "Show on screen"); show.onclick = () => svcShow(svc.selected);
+  const show = el("button", "primary", "Go live ▶"); show.onclick = () => svcShow(svc.selected, true);
   const up = el("button", "small", "▲"), down = el("button", "small", "▼"), rm = el("button", "small danger", "Remove");
   up.title = "Move up"; down.title = "Move down";
   const move = (d) => { const i = svc.selected, j = i + d; if (j < 0 || j >= svc.items.length) return; [svc.items[i], svc.items[j]] = [svc.items[j], svc.items[i]]; if (svc.current === i) svc.current = j; else if (svc.current === j) svc.current = i; svc.selected = j; svcChanged(); };
@@ -217,10 +219,16 @@ function renderEditor() {
 }
 
 // ---- putting an item on screen
-function svcShow(i) {
+// click = Preview, double-click / Next item / "Live" button = straight to the projector and vMix
+function svcShow(i, toLive) {
+  if (toLive) return live(() => svcShow(i));
   const it = svc.items[i];
   if (!it) return;
-  svc.current = i;
+  planContext = i;
+  try { svcShowItem(i, it); } finally { planContext = null; }
+  renderItems();
+}
+function svcShowItem(i, it) {
   const label = it.name || svcTypeLabel[it.type];
   const cur = { kind: "plan", index: i };
   if (it.type === "graphic") {
@@ -229,17 +237,14 @@ function svcShow(i) {
     goLive("template", [words.top, words.main].filter(Boolean).join(" ").replace(/\n/g, " "), "", cur, label,
       { template: { id: it.tpl, layout: it.layout || "", lettering: it.lettering || "own", words, bg: it.bg || "" }, label });
   } else if (it.type === "countdown") {
-    const cd = timerState?.countdown;
-    if (!cd || cd.state === "stopped") api("/api/timer", { action: "countdown_start", minutes: it.minutes || 5 });
     goLive("countdown", "", "", cur, label, { template: { id: "countdown", layout: it.layout || "", lettering: it.lettering || "own", bg: it.bg || "" }, label });
   } else if (it.type === "song") {
     const s = songById(it.id);
     if (!s) { toast("Choose the song for this item first."); svcSelect(i); switchTab("service"); return; }
-    openSong(s); showSlide(s, 0);
+    openSong(s, true); showSlide(s, 0);
   } else if (it.type === "bible") {
     const r = it.ref && parseRef(it.ref);
     if (!r || r.error || r.chapter == null) { toast(r?.error || "Type the verses for this item first (e.g. John 3:16-18)."); svcSelect(i); switchTab("service"); return; }
-    switchTab("bible");
     showVerses(r.book, r.chapter, r.v1 || 1, r.v2 || r.v1 || 1);
   } else if (it.type === "media") {
     if (!it.file) { toast("Choose the picture or video for this item first."); svcSelect(i); switchTab("service"); return; }
@@ -248,17 +253,26 @@ function svcShow(i) {
     const screens = (it.text || "").replace(/\r/g, "").split(/\n\s*\n/).filter((x) => x.trim());
     goLive("text", screens[0] || "", "", { kind: "plan", index: i, screen: 0, screens: screens.length }, label);
   }
-  renderItems();
-  publishPlan();
 }
+// an Order of Service item went live (straight away, or from the Preview)
+hooks.planlive.push((i) => {
+  svc.current = i;
+  const it = svc.items[i];
+  if (it && it.type === "countdown") {
+    const cd = timerState?.countdown;
+    if (!cd || cd.state === "stopped") api("/api/timer", { action: "countdown_start", minutes: it.minutes || 5 });
+  }
+  renderItems(); publishPlan();
+});
+hooks.preview.push(() => renderItems());
 function svcNext() {
   if (!svc.items.length) return toast("The Order of Service is empty.");
-  svcShow(Math.min(svc.current + 1, svc.items.length - 1));
+  svcShow(Math.min(svc.current + 1, svc.items.length - 1), true);
 }
 // "at 0:00 go to the first item" = first item after the countdown
 function svcGoFirst() {
   const i = svc.items.findIndex((it) => it.type !== "countdown");
-  if (i >= 0) svcShow(i);
+  if (i >= 0) svcShow(i, true);
 }
 // arrows while a graphic or words item is on screen
 hooks.step.push((dir) => {
@@ -269,14 +283,14 @@ hooks.step.push((dir) => {
     const n = cursor.screen + dir;
     if (n >= 0 && n < screens.length) { goLive("text", screens[n], "", { ...cursor, screen: n }, it.name); return true; }
   }
-  if (cursor.cleared) { svcShow(cursor.index); return true; }
+  if (cursor.cleared) { svcShow(cursor.index, true); return true; }
   const j = cursor.index + dir;
-  if (j >= 0 && j < svc.items.length) svcShow(j);
+  if (j >= 0 && j < svc.items.length) svcShow(j, true);
   return true;
 });
 hooks.message.push((m) => {
   if (m.type === "command" && m.cmd === "nextitem") { svcNext(); return true; }
-  if (m.type === "command" && m.cmd === "plan") { if (m.index >= 0) svcShow(m.index); return true; }
+  if (m.type === "command" && m.cmd === "plan") { if (m.index >= 0) svcShow(m.index, true); return true; }
   return false;
 });
 $("nextItem").onclick = svcNext;

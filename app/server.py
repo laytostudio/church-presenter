@@ -68,6 +68,7 @@ DEFAULT_SETTINGS = {
         # default backgrounds per kind of content: "color:#000" | "gradient:id" | "photo:id" | "motion:id" | "file:name"
         "backgrounds": {"bible": "", "song": "", "service": "template", "countdown": "template"},
     },
+    "click_to": "preview",           # a click shows things in Preview first; "live" = straight on screen
     "first_run_done": False,         # the welcome wizard has been completed
     "remote": {"enabled": True, "pin": ""},     # phone remote (needs "vMix on another computer"/network mode)
     "update_repo": "laytostudio/church-presenter",  # GitHub repository that publishes new versions

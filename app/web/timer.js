@@ -56,7 +56,7 @@ for (const id of ["cdMsg", "cdSub"]) $(id).onchange = () => timer("set", cdText(
 $("cdToFirst").onchange = () => timer("set", cdText());
 $("cdShow").onclick = async () => {
   if (!timerState || timerState.countdown.state === "stopped") await cdStart({ minutes: 5 });
-  goLive("countdown", "", "", { kind: "countdown" }, "Countdown", { template: { id: "countdown" }, label: "Countdown" });
+  live(() => goLive("countdown", "", "", { kind: "countdown" }, "Countdown", { template: { id: "countdown" }, label: "Countdown" }));
 };
 $("smStart").onclick = () => timer("sermon_start");
 $("smPause").onclick = () => timer("sermon_pause");

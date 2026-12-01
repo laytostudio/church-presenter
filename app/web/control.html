@@ -33,7 +33,7 @@
 <section id="command">
   <div class="cmd-wrap">
     <input id="cmd" autocomplete="off" spellcheck="false"
-           placeholder="Type  John 3:16  or  jn 3 16  and press Enter.  Already in a chapter? Just type the verse number (16) and Enter.">
+           placeholder="Type  John 3:16  (or just 16)  + Enter = Preview  ·  Enter again = on screen">
     <div id="results" class="results hidden"></div>
   </div>
 </section>
@@ -56,7 +56,7 @@
       <div id="chapGrid" class="num-grid"></div>
     </div>
     <div class="col verses">
-      <div class="col-title"><span id="verseTitle">Verses</span><span class="hint">Click a verse = on screen · Shift+click = several verses</span></div>
+      <div class="col-title"><span id="verseTitle">Verses</span><span class="hint">Click = preview · Double-click = live · Shift+click = several verses</span></div>
       <div id="verseList" class="verse-list"></div>
     </div>
   </div>
@@ -97,7 +97,7 @@
           <button id="svcDelete" class="small danger">Delete</button><button id="svcSave" class="small primary">Save</button>
         </div>
       </div>
-      <div class="hint-line">Drag to change the order · Double-click an item (or press <kbd>F4</kbd> for the next item) to put it on screen.</div>
+      <div class="hint-line">Drag to change the order · Click an item = preview · Double-click (or <kbd>F4</kbd> for the next item) = on screen.</div>
       <div id="svcItems" class="svc-items"></div>
       <div id="svcEmpty" class="empty hidden">Your Order of Service is empty. Click an item on the left to add it.</div>
     </div>
@@ -117,7 +117,7 @@
           <input id="mediaFile" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm,.m4v,.mov" multiple class="hidden">
           <button id="mediaAdd" class="primary small">+ Add pictures or videos</button>
           <button id="openMediaFolder" class="link">Open the folder</button>
-          <span class="muted small-note">Double-click = show full screen (projector and vMix), with no words over it.</span>
+          <span class="muted small-note">Click = preview · Double-click = show full screen (projector and vMix), with no words over it.</span>
         </div>
         <div id="mediaGrid" class="media-grid"></div>
       </div>
@@ -212,6 +212,9 @@
       <section class="set-sec" id="sec-general">
         <h1>General</h1>
         <div class="set-card">
+          <div class="srow"><div><b>When I click a verse, song or item</b><span>Preview first is safer when you live stream</span></div><select id="clickTo">
+            <option value="preview">Show it in Preview first (double-click = live)</option>
+            <option value="live">Put it on screen straight away (one click = live)</option></select></div>
           <div class="srow"><div><b>Light or dark look</b><span>For this control screen</span></div><button id="themeBtn2">Theme: Auto</button></div>
           <div class="srow"><div><b>Welcome wizard</b><span>The 3 quick questions from the first start</span></div><button id="wizAgain">Run it again</button></div>
           <div class="srow"><div><b>Check for updates by itself</b><span>When there is internet, once a day</span></div><input type="checkbox" id="autoUpd"></div>
@@ -322,7 +325,9 @@
         <div class="seg3 help-tabs" id="helpTabs"><button data-v="howto" class="on">How to use</button><button data-v="credits">Credits &amp; sources</button><button data-v="about">About this version</button></div>
         <div id="help-howto" class="set-card pad">
           <table class="keys">
-            <tr><td><kbd>Enter</kbd></td><td>Show what you typed (<i>John 3:16</i>, <i>ps 23</i>, <i>rom 8 28-30</i>, <i>sss 23</i>, <i>hymn 23</i>)</td></tr>
+            <tr><td>Click / Double-click</td><td>Click = Preview (not on screen yet) · Double-click = on screen. Click the Preview picture or <b>Go live</b> to send it.</td></tr>
+            <tr><td><kbd>Enter</kbd> on an empty box · <kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Send the Preview live</td></tr>
+            <tr><td><kbd>Enter</kbd></td><td>Show what you typed in Preview (<i>John 3:16</i>, <i>ps 23</i>, <i>rom 8 28-30</i>, <i>sss 23</i>, <i>hymn 23</i>)</td></tr>
             <tr><td><i>16</i> <kbd>Enter</kbd></td><td>Verse 16 of the chapter you are in · <i>5:3</i> = chapter 5 verse 3</td></tr>
             <tr><td><kbd>→</kbd> <kbd>↓</kbd> <kbd>Space</kbd> / <kbd>←</kbd> <kbd>↑</kbd></td><td>Next / previous verse or song slide</td></tr>
             <tr><td><kbd>F4</kbd> (or <kbd>N</kbd>)</td><td>Next item in the Order of Service</td></tr>
@@ -349,15 +354,25 @@
   <!-- LIVE PANEL -->
   <aside id="live">
     <div class="live-left">
+      <div class="live-head pv-head">
+        <span class="badge pv-badge">PREVIEW</span>
+        <span id="pvLabel" class="pv-label"></span>
+        <span class="seg"><button class="segbtn active" data-prev="full">Projector</button><button class="segbtn" data-prev="lower">Stream</button></span>
+      </div>
+      <div class="preview pv-box" id="pvBox" title="Click to put this on screen (live)">
+        <iframe id="pvFrame" src="/output?layout=full&preview=1&feed=local" tabindex="-1"></iframe>
+        <div class="pv-hint">Click = go live</div>
+      </div>
+      <button id="pvGo" class="pv-go" disabled title="Put the preview on screen (or press Enter in the empty type box)">Go live ▶</button>
       <div class="live-head">
         <span class="badge" id="liveBadge">OFF</span>
         <span class="live-label">On screen now</span>
         <span class="clock-small" id="clockSmall"></span>
-        <span class="seg"><button class="segbtn active" data-prev="full">Projector</button><button class="segbtn" data-prev="lower">Stream</button></span>
       </div>
       <div class="preview"><iframe id="previewFrame" src="/output?layout=full&preview=1" tabindex="-1"></iframe></div>
     </div>
     <div class="live-right">
+      <div class="pv-mini" id="pvMini"><span class="badge pv-badge">PREVIEW</span><span id="pvLabel2" class="pv-label"></span><button id="pvGo2" class="small" disabled>Go live ▶</button></div>
       <div class="live-status">
         <span class="badge mini-badge" id="liveBadge2">OFF</span>
         <div id="liveRef" class="live-ref">Nothing on screen</div>

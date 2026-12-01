@@ -16,6 +16,22 @@ Double-click the "Church Presenter" icon on the Desktop
 Nothing to install: it uses Python and Microsoft Edge.
 
 
+PREVIEW FIRST, THEN LIVE (safe for live streaming)
+--------------------------------------------------
+On the right there are two pictures: PREVIEW (blue, top) and LIVE (below).
+  - ONE click on a verse, song slide, Order of Service item or picture only
+    puts it in PREVIEW. Nothing changes on the projector or in vMix.
+  - DOUBLE-click it to put it on screen straight away.
+  - Or send the Preview on screen: click the Preview picture, click
+    "Go live", press Enter in the empty type box, or Ctrl+Enter.
+  - Typing works the same: type John 3:16 + Enter = Preview,
+    Enter again = on screen.
+  - Next / Previous (arrow keys), F4 (next Order of Service item) and the
+    phone remote work on what is LIVE, straight away, as before.
+Prefer one click = on screen? Settings > General > "When I click a verse,
+song or item" > "Put it on screen straight away".
+
+
 SHOW A BIBLE VERSE (the fast way)
 ---------------------------------
 Just start typing, then press Enter. The verse goes on screen at once.
