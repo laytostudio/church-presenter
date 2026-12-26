@@ -68,6 +68,7 @@ Type: filesandordirs; Name: "{app}\app\__pycache__"
 ; the program itself: always replaced
 Source: "{#StageDir}\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\app\server.py"; DestDir: "{app}\app"; Flags: ignoreversion
+Source: "{#StageDir}\app\ndi.py"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "{#StageDir}\app\version.txt"; DestDir: "{app}\app"; Flags: ignoreversion
 Source: "{#StageDir}\app\web\*"; DestDir: "{app}\app\web"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\app\bibles\*"; DestDir: "{app}\app\bibles"; Excludes: "BM.json"; Flags: ignoreversion

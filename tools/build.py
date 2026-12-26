@@ -34,6 +34,16 @@ def copytree(src, dst):
             shutil.copy2(os.path.join(base, f), os.path.join(dst, rel, f))
 
 
+def copy_published_songs(dst):
+    """Only the songs that are in Git. Songs added on this computer may be private (e.g. church account slides)."""
+    out = subprocess.run(["git", "ls-files", "-z", "--", "songs"], cwd=ROOT, capture_output=True, check=True).stdout
+    for rel in filter(None, out.decode("utf-8").split("\0")):
+        src = os.path.join(ROOT, rel)
+        if os.path.isfile(src):
+            os.makedirs(os.path.dirname(os.path.join(dst, rel)), exist_ok=True)
+            shutil.copy2(src, os.path.join(dst, rel))
+
+
 def zip_folder(folder, zip_path, arc_root):
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for base, _, files in os.walk(folder):
@@ -80,10 +90,12 @@ def main():
     print("1/4  Copying the app...")
     os.makedirs(os.path.join(STAGE, "app"))
     shutil.copy2(os.path.join(ROOT, "app", "server.py"), os.path.join(STAGE, "app"))
+    shutil.copy2(os.path.join(ROOT, "app", "ndi.py"), os.path.join(STAGE, "app"))
     shutil.copy2(os.path.join(ROOT, "app", "version.txt"), os.path.join(STAGE, "app"))
     copytree(os.path.join(ROOT, "app", "web"), os.path.join(STAGE, "app", "web"))
     copytree(os.path.join(ROOT, "app", "bibles"), os.path.join(STAGE, "app", "bibles"))
-    for part in ("songs", "backgrounds", "my bibles"):
+    copy_published_songs(STAGE)
+    for part in ("backgrounds", "my bibles"):
         src = os.path.join(ROOT, part)
         if os.path.isdir(src):
             copytree(src, os.path.join(STAGE, part))

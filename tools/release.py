@@ -50,7 +50,8 @@ def main():
     setup = os.path.join(build.OUT, f"Church Presenter Setup {new}.exe")
 
     print("\n3/4  Saving in Git and sending to GitHub...")
-    run("git", "add", "-A")
+    run("git", "add", "-A", "--", ".", ":(exclude)songs")
+    run("git", "add", "-u", "--", "songs")      # songs you added yourself stay private; "git add" one to publish it
     run("git", "commit", "-m", f"Version {new}\n\n{notes}")
     run("git", "tag", "-a", f"v{new}", "-m", f"Version {new}")
     run("git", "push", "origin", "HEAD", "--follow-tags")

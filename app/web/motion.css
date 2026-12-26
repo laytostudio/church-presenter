@@ -1,12 +1,12 @@
 /* Moving backgrounds, drawn by the app itself (no video files). Used by the output screens and previews. */
-.bgx { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.bgx { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: #000; }
 .bgx > * { pointer-events: none; }
-.bgx video, .bgx .bg-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: center; }
-.bgx .bg-dim { position: absolute; inset: 0; background: #000; }
+.bgx video, .bgx .bg-photo { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: center; }
+.bgx .bg-dim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #000; }
 .bgx.paused * { animation-play-state: paused !important; }
 
 @keyframes cp-flow { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
-.m-aurora { background: linear-gradient(120deg, #12052a, #5a1a8c, #c2185b, #0b5c7a, #3b0f63, #12052a) !important;
+.m-aurora { background-image: linear-gradient(120deg, #12052a, #5a1a8c, #c2185b, #0b5c7a, #3b0f63, #12052a) !important;
             background-size: 400% 400% !important; animation: cp-flow 14s ease-in-out infinite alternate; }
 
 @keyframes cp-rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .95; } 100% { transform: translateY(-110vh); opacity: 0; } }
@@ -16,7 +16,7 @@
 @keyframes cp-spin { to { transform: rotate(360deg); } }
 .m-rays { background: radial-gradient(circle at 50% 50%, #6b4a12 0%, #241503 55%, #0c0702 100%) !important; }
 .m-rays .rays { position: absolute; left: 50%; top: 50%; width: 250vmax; height: 250vmax; margin: -125vmax 0 0 -125vmax;
-                background: repeating-conic-gradient(from 0deg, rgba(255,215,130,.20) 0deg 6deg, rgba(255,215,130,0) 6deg 18deg); animation: cp-spin 70s linear infinite; }
+                background: repeating-conic-gradient(from 0deg, rgba(255,215,130,.20) 0deg, rgba(255,215,130,.20) 6deg, rgba(255,215,130,0) 6deg, rgba(255,215,130,0) 18deg); animation: cp-spin 70s linear infinite; }
 .m-rays .glow { position: absolute; left: 50%; top: 50%; width: 70vmin; height: 70vmin; margin: -35vmin 0 0 -35vmin; border-radius: 50%;
                 background: radial-gradient(circle, rgba(255,226,160,.55) 0%, rgba(255,226,160,0) 65%); }
 

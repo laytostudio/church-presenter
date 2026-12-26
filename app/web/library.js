@@ -1,6 +1,12 @@
 // Church Presenter shared library: backgrounds (gradients, photos, moving), templates and lettering.
 // Used by the control screen (previews) and the output screens (projector / vMix), so both look the same.
 "use strict";
+// This file and output.html must also run inside OLD vMix / OBS versions (vMix 20-23 = Chromium 62, vMix 24 = 86).
+// So here: no "?." or "??", no CSS "inset", no flex "gap".
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function (...nodes) {
+  while (this.lastChild) this.removeChild(this.lastChild);
+  this.append(...nodes);
+};
 const CP = (() => {
   // ---------------------------------------------------------------- gradients (12 standard + 16 deep)
   const G = (name, css, group) => ({ name, css, group });
@@ -73,9 +79,9 @@ const CP = (() => {
     const p = parse(spec);
     if (p.type === "none") return "See-through (no background)";
     if (p.type === "color") return "Plain colour";
-    if (p.type === "gradient") return "Gradient · " + (GRADIENTS[p.value]?.name || p.value);
-    if (p.type === "photo") return "Photo · " + (PHOTOS[p.value.split(";")[0]]?.name || p.value);
-    if (p.type === "motion") return "Moving · " + (MOTIONS[p.value]?.name || p.value);
+    if (p.type === "gradient") return "Gradient · " + ((GRADIENTS[p.value] || {}).name || p.value);
+    if (p.type === "photo") return "Photo · " + ((PHOTOS[p.value.split(";")[0]] || {}).name || p.value);
+    if (p.type === "motion") return "Moving · " + ((MOTIONS[p.value] || {}).name || p.value);
     if (p.type === "file") return (isVideo(p.value) ? "Your video · " : "Your picture · ") + p.value.replace(/\.[^.]+$/, "");
     return "Custom";
   }
@@ -83,7 +89,7 @@ const CP = (() => {
   function swatchCss(spec) {
     const p = parse(spec);
     if (p.type === "color") return p.value;
-    if (p.type === "gradient") return GRADIENTS[p.value]?.css || "#000";
+    if (p.type === "gradient") return (GRADIENTS[p.value] || {}).css || "#000";
     if (p.type === "css") return p.value;
     if (p.type === "photo") { const ph = PHOTOS[p.value.split(";")[0]]; return ph ? `#000 url("/web/${ph.file}") center/cover` : "#000"; }
     if (p.type === "file" && !isVideo(p.value)) return `#000 url("${fileUrl(p.value)}") center/cover`;
@@ -102,7 +108,7 @@ const CP = (() => {
     box.style.background = "";
     if (p.type === "none") { box.style.background = "transparent"; return; }
     if (p.type === "color") box.style.background = p.value;
-    else if (p.type === "gradient") box.style.background = GRADIENTS[p.value]?.css || "#000";
+    else if (p.type === "gradient") box.style.background = (GRADIENTS[p.value] || {}).css || "#000";
     else if (p.type === "css") box.style.background = p.value;
     else if (p.type === "photo") {
       const [id, ...mods] = p.value.split(";");
@@ -110,8 +116,8 @@ const CP = (() => {
       const d = el("div", "bg-photo"); d.style.backgroundImage = `url("/web/${ph ? ph.file : ""}")`;
       if (ph && ph.pos) d.style.backgroundPosition = ph.pos;
       box.append(d);
-      if (mods.includes("gold")) box.append(el("div", "", "position:absolute;inset:0;background:linear-gradient(135deg,#2a1400 0%,#d79a2b 100%);mix-blend-mode:color"),
-        el("div", "", "position:absolute;inset:0;background:radial-gradient(ellipse at 50% 105%,rgba(255,170,60,.50) 0%,rgba(0,0,0,0) 55%)"));
+      if (mods.includes("gold")) box.append(el("div", "", "position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(135deg,#2a1400 0%,#d79a2b 100%);mix-blend-mode:color"),
+        el("div", "", "position:absolute;top:0;right:0;bottom:0;left:0;background:radial-gradient(ellipse at 50% 105%,rgba(255,170,60,.50) 0%,rgba(0,0,0,0) 55%)"));
     } else if (p.type === "motion") {
       box.classList.add("m-" + p.value);
       if (p.value === "rise") for (let i = 0; i < 26; i++) {
@@ -133,8 +139,9 @@ const CP = (() => {
       if (isVideo(p.value)) {
         const v = document.createElement("video");
         v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
-        v.src = fileUrl(p.value) + (opts.still ? "#t=1" : "");
-        if (!opts.still) { v.autoplay = true; v.play().catch(() => {}); }
+        const still = opts.still || opts.stillVideo;
+        v.src = fileUrl(p.value) + (still ? "#t=1" : "");
+        if (!still) { v.autoplay = true; v.play().catch(() => {}); }
         box.append(v);
       } else { const d = el("div", "bg-photo"); d.style.backgroundImage = `url("${fileUrl(p.value)}")`; box.append(d); }
     }
@@ -191,7 +198,7 @@ const CP = (() => {
     const lettering = opts.lettering || "own";
     box.replaceChildren();
     const align = layout === "fresh" ? "left" : (tpl.align || "center");
-    box.style.cssText = `position:absolute;inset:0;display:flex;flex-direction:column;box-sizing:border-box;padding:${90 * s}px ${130 * s}px;` +
+    box.style.cssText = `position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;box-sizing:border-box;padding:${90 * s}px ${130 * s}px;` +
       `justify-content:${layout === "fresh" ? "flex-end" : tpl.valign === "top" ? "flex-start" : "center"};` +
       `align-items:${align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center"};text-align:${align};color:#fff`;
     const accent = tpl.accent || "#f2dfb4";
@@ -257,6 +264,21 @@ const CP = (() => {
 
   const FONTS = ["Anton", "Bebas Neue", "Cinzel", "Cormorant Garamond", "Great Vibes", "Montserrat", "Playfair Display", "Caveat"];
 
-  return { GRADIENTS, OLD_PRESETS, PHOTOS, MOTIONS, TEMPLATES, LETTERING, STYLES, MORE_SOURCES, FONTS,
+  // ---------------------------------------------------------------- songs
+  function splitSlides(lyrics) {
+    const out = [];
+    for (const block of lyrics.replace(/\r/g, "").split(/\n\s*\n/)) {
+      const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) continue;
+      let label = "";
+      const m = lines[0].match(/^\[(.+)\]$/) || lines[0].match(/^(verse\s*\d*|chorus|refrain|bridge|pre-?chorus|tag|ending|intro|outro)\s*\d*:?$/i);
+      if (m) { label = m[1] || lines[0]; lines.shift(); }
+      if (lines.length) out.push({ label, text: lines.join("\n") });
+    }
+    return out;
+  }
+  const bookCode = (name) => name.split(/\s+/).filter((w) => !/^(and|of|the|&)$/i.test(w)).map((w) => w[0]).join("").toUpperCase();
+
+  return { splitSlides, bookCode, GRADIENTS, OLD_PRESETS, PHOTOS, MOTIONS, TEMPLATES, LETTERING, STYLES, MORE_SOURCES, FONTS,
     parse, label, swatchCss, applyBackground, renderTemplate, templateById, isVideo, fileUrl };
 })();

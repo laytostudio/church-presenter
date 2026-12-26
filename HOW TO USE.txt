@@ -47,7 +47,7 @@ Keys:
     Left arrow / Up ............... previous
     Esc ........................... clear the screen
     Enter on an empty box ......... put the last verse back after clearing
-    F1 = Bible     F2 = Songs     F3 = vMix lower third <-> full screen
+    F1 = Bible     F2 = Songs     F3 = lower third <-> full screen (vMix)
 
 Type words instead of a reference (e.g. "shepherd want") to search the Bible
 and your songs.
@@ -155,8 +155,26 @@ PHONE REMOTE
 ------------
 Settings > Phone remote. Any phone on the church Wi-Fi (operator, pastor or
 anyone helping) opens the address shown there in Chrome and types the PIN.
-It can type a verse or hymn, Prev / Next / Clear, tap Order of Service items,
+It can type a verse or hymn, Prev / Next / Clear, show Order of Service items,
 and run the timers. "Big view for the pulpit" shows the sermon timer large.
+  Control tab ... a live picture: "vMix / NDI" (with NDI on, the very picture
+                  that is being sent; grey = the camera) or "Projector"; the
+                  Bible version, and lower third / full screen for the Bible
+                  and for songs, each on its own.
+                  "Next" shows the words that come when you press Next.
+                  When a song is on, all its slides are listed: tap any one
+                  to show it. ON SCREEN and NEXT are marked on them.
+  Songs tab ..... pick a hymn book or "My songs", or search by title, number
+                  or words. Tap a song to see its verses (nothing goes on
+                  screen yet), then tap a verse to show it.
+                  "+ Add to the Order" puts the song in the Order of Service.
+  Order tab ..... tap an item to open it (nothing goes on screen yet), then
+                  "Show on screen", or tap a verse of a song, or "Edit this
+                  item". Choose or make ("New") an Order of Service; "Edit" lets you
+                  add, change, move and remove items; nothing goes on screen
+                  while you edit. "Done" when finished.
+  Auto / Light / Dark at the top changes only that phone.
+  Changes made on the phone appear on the computer and are saved by themselves.
 Needs network mode (Settings > vMix & Network > "On another computer").
 
 
@@ -232,18 +250,27 @@ CONNECT TO vMIX  (recommended way: Browser input)
 CHANGE THE vMIX LOOK DURING THE SERVICE (no need to touch vMix)
 On the right side of Church Presenter, under "vMix / stream look":
     Lower third | Full screen ... where the words sit on the video
-                                  (or press F3 to switch back and forth)
+                                  The Bible and songs each have their own.
+                                  (F3 switches the one that is on screen)
     Shadow | Dark box | Background
         Shadow ..... see-through, just bold words with a deep black outline
         Dark box ... a dark band behind the words (in Full screen it darkens
                      the whole picture)
-        Background . your chosen background behind the words. Works with
-                     Full screen (in Lower third it uses the dark box).
+        Background . your chosen background behind the words (Full screen only)
+        To start with: Full screen = Background, Lower third = Shadow.
+        Bible and songs each remember their own choice for each of the two.
 The change shows in vMix straight away. The vMix address always stays the same.
 (These switches are for the vMix/stream picture. The projector window is
 always full screen on a plain background.)
 
 The same addresses are in Settings > vMix & Network with Copy buttons.
+
+NDI VIDEO (like Holyrics) - if the Web Browser input shows nothing or looks wrong
+  1. Settings > vMix & Network > tick "Send to vMix / OBS as NDI video".
+  2. In vMix: Add Input > NDI / Desktop Capture > choose "Church Presenter".
+  Use this OR the Web Browser input, not both. OBS needs its free NDI plugin.
+  NDI sends the picture only: the sound of a video does not go through it.
+  If it says there is no NDI library, install the free NDI Tools (button there).
 
 vMIX ON A DIFFERENT COMPUTER (e.g. one laptop for Church Presenter, one for vMix)
   Both computers must be on the same network (same router, switch or Wi-Fi).
@@ -276,7 +303,8 @@ Other way (optional): your own vMix title design
 YOUR OWN BIBLE TRANSLATION
 --------------------------
 Only add translations your church has the rights to use (NIV, NKJV, ESV etc.
-are copyrighted). Put the file in the "my bibles" folder and restart.
+are copyrighted). Put the file in the "my bibles" folder, then close the
+Church Presenter window and open it again.
 Accepted: a .csv file with columns  book, chapter, verse, text
           (book can be a name like "John" or a number 1-66), or a .json Bible.
 To record who owns it (shown only in Settings, never projected), add a text
@@ -290,3 +318,4 @@ IF SOMETHING GOES WRONG
 - Screen says it can't reach the app: the black window was closed. Start again.
 - vMix shows nothing: check the Browser input address, and that the app is
   running. Right-click the input in vMix > Refresh.
+  Still nothing? Use NDI video instead (see "NDI VIDEO" above).

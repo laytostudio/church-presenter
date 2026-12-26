@@ -4,7 +4,7 @@
 //   {type:"graphic", tpl, name, layout, lettering, words:{top,main,sub,sub2}, bg}   (a designed title slide)
 //   {type:"countdown", name, minutes, layout, lettering, bg}
 //   {type:"song", id, name}   {type:"bible", ref, name}   {type:"media", file, name}   {type:"text", text, name}
-const svc = { name: store.get("svcName", ""), items: [], current: -1, selected: -1, dirty: false };
+const svc = { name: store.get("svcName", ""), items: [], current: -1, selected: -1, dirty: false, names: [], loaded: false };
 let svcSaveTimer = null, svcFiles = [];
 
 // kinds you can add (graphics grouped by their kind; Praise & Worship has 4 designs)
@@ -290,10 +290,105 @@ hooks.step.push((dir) => {
 });
 hooks.message.push((m) => {
   if (m.type === "command" && m.cmd === "nextitem") { svcNext(); return true; }
+  if (m.type === "command" && m.cmd === "planedit") { svcRemoteEdit(m.data).catch(console.error); return true; }
   if (m.type === "command" && m.cmd === "plan") { if (m.index >= 0) svcShow(m.index, true); return true; }
   return false;
 });
 $("nextItem").onclick = svcNext;
+
+// ---- changes made on the phone remote
+// `was` says which item the phone meant; if the order changed meanwhile nothing happens and the phone gets the new list.
+const svcSig = (it) => it.type + "|" + (it.name || svcTypeLabel[it.type]);
+function svcCleanItem(d) {
+  if (!d || !(d.type in svcTypeLabel)) return null;
+  const it = { type: d.type, name: String(d.name || "").slice(0, 120) };
+  for (const k of ["tpl", "layout", "lettering", "bg", "id", "ref", "file", "text"]) if (typeof d[k] === "string") it[k] = d[k].slice(0, 20000);
+  if (it.type === "graphic" && !CP.templateById(it.tpl)) return null;
+  if (it.type === "countdown") it.minutes = Math.min(180, Math.max(1, +d.minutes || 5));
+  if (d.words && typeof d.words === "object") { it.words = {}; for (const k of ["top", "main", "sub", "sub2"]) if (typeof d.words[k] === "string") it.words[k] = d.words[k].slice(0, 500); }
+  return it;
+}
+async function svcFreeName(name) {        // never overwrite another service
+  const used = new Set((await api("/api/services")).map((x) => x.name.toLowerCase()));
+  let n = name, i = 2;
+  while (used.has(n.toLowerCase())) n = `${name} (${i++})`;
+  return n;
+}
+async function svcRemoteEdit(d) {
+  const i = d.index, known = svc.items[i] && svcSig(svc.items[i]) === d.was;
+  const liveItem = svc.items[svc.current], selItem = svc.items[svc.selected];
+  if (d.op === "open") { if (svc.dirty) await svcSave(); await svcOpen(String(d.name)); return; }
+  if (d.op === "new" || d.op === "rename") {
+    const wanted = String(d.name || "").replace(/[<>:"/\\|?*]/g, " ").trim().slice(0, 80);
+    if (!wanted) return;
+    if (svc.dirty) await svcSave();
+    const old = svc.name;
+    if (d.op === "rename" && wanted.toLowerCase() === old.toLowerCase()) return;
+    svc.name = await svcFreeName(wanted);
+    if (d.op === "new") Object.assign(svc, { items: d.empty ? [] : usualOrder(), current: -1, selected: -1 });
+    await svcSave();
+    if (d.op === "rename" && !svc.dirty) { await api("/api/services/delete", { name: old }); await fillSvcSelect(); }
+    renderItems(); renderEditor(); publishPlan();
+    return;
+  }
+  if (d.op === "add") { const it = svcCleanItem(d.item); if (it && svc.items.length < 200) svc.items.push(it); }
+  else if (!known) { publishPlan(); return; }
+  else if (d.op === "remove") svc.items.splice(i, 1);
+  else if (d.op === "move") { const to = i + (d.dir < 0 ? -1 : 1); if (to < 0 || to >= svc.items.length) return; [svc.items[i], svc.items[to]] = [svc.items[to], svc.items[i]]; }
+  else if (d.op === "update") { const it = svcCleanItem(d.item); if (it && it.type === svc.items[i].type) { for (const k of Object.keys(svc.items[i])) delete svc.items[i][k]; Object.assign(svc.items[i], it); } }
+  svc.current = svc.items.indexOf(liveItem); svc.selected = svc.items.indexOf(selItem);
+  svcChanged(true); renderEditor();
+}
+
+// ---- what comes next, for the phone remote
+function describeItem(it) {
+  const title = it.name || svcTypeLabel[it.type];
+  let text = "";
+  if (it.type === "song") { const s = songById(it.id); text = s ? splitSlides(s.lyrics)[0]?.text : "No song chosen yet"; }
+  else if (it.type === "bible") { const r = it.ref && parseRef(it.ref); text = r && !r.error && r.chapter != null ? versesText(r.book, r.chapter, r.v1 || 1, r.v2 || r.v1 || 1).text : "No verses chosen yet"; }
+  else if (it.type === "text") text = textScreens(it)[0];
+  else if (it.type === "graphic") { const t = CP.templateById(it.tpl) || {}, w = { ...t, ...(it.words || {}) }; text = [[w.top, w.main].filter(Boolean).join(" "), w.sub].filter(Boolean).join("\n"); }
+  else if (it.type === "countdown") text = `${it.minutes || 5} minutes`;
+  return { title, text: text || "" };
+}
+const textScreens = (it) => (it.text || "").replace(/\r/g, "").split(/\n\s*\n/).filter((x) => x.trim());
+function whatNext() {         // what the Next button will put on screen
+  if (!cursor) return null;
+  if (cursor.kind === "bible") { const to = bibleStep(1); if (!to) return null; const t = versesText(...to); return { title: t.reference, text: t.text }; }
+  if (cursor.kind === "song") {
+    const to = songStep(1);
+    if (!to) return null;
+    const sl = splitSlides(to.song.lyrics)[to.index];
+    return { title: `${songName(to.song)} — ${sl.label || "slide " + (to.index + 1)}`, text: sl.text, id: to.song.id, index: to.index };
+  }
+  if (cursor.kind !== "plan") return null;
+  const it = svc.items[cursor.index];
+  if (cursor.cleared) return it ? describeItem(it) : null;
+  if (it && it.type === "text") { const x = textScreens(it), n = cursor.screen + 1; if (n < x.length) return { title: it.name, text: x[n] }; }
+  const after = svc.items[cursor.index + 1];
+  return after ? describeItem(after) : null;
+}
+function songNow() {          // every slide of the song that is on screen (also after Clear), exactly as split here
+  const s = cursor && cursor.kind === "song" && songById(cursor.id);
+  return s ? { id: s.id, name: (s.book ? bookCode(s.book) + " " : "") + songName(s), slides: splitSlides(s.lyrics) } : null;
+}
+let nextSent = "", nextTimer = null;
+function publishNext() {      // a moment later, when everything has settled
+  clearTimeout(nextTimer);
+  nextTimer = setTimeout(() => {
+    if (!svc.loaded) return;
+    const item = svc.items.length ? svc.items[Math.min(svc.current + 1, svc.items.length - 1)] : null;
+    const m = { now: cursor && !cursor.cleared && cursor.kind === "song" ? { id: cursor.id, index: cursor.index } : null,
+      on: !!cursor, next: whatNext(), song: songNow(), item: item && svc.current < svc.items.length - 1 ? item.name || svcTypeLabel[item.type] : "" };
+    const s = JSON.stringify(m);
+    if (s === nextSent) return;
+    nextSent = s;
+    api("/api/plan/next", m).catch(() => { nextSent = ""; });
+  }, 0);
+}
+hooks.live.push(() => { publishNext(); });
+hooks.songs.push(() => { publishNext(); });                                       // a song's words were changed
+hooks.online.push(() => { nextSent = ""; if (svc.loaded) publishPlan(); });      // the app was restarted: tell it again
 
 // ---- saving and loading
 function svcChanged(noEditor) {
@@ -313,6 +408,8 @@ async function svcSave(manual) {
 }
 async function fillSvcSelect() {
   const list = await api("/api/services");
+  const names = list.map((x) => x.name).sort();
+  if (names.join("|") !== svc.names.join("|")) { svc.names = names; if (svc.loaded) publishPlan(); }
   const s = $("svcSelect");
   s.replaceChildren(...list.map((x) => new Option(x.name, x.name)));
   if (svc.name && !list.some((x) => x.name === svc.name)) s.add(new Option(svc.name, svc.name));
@@ -329,9 +426,12 @@ async function svcOpen(name) {
   return true;
 }
 function publishPlan() {
+  publishNext();
   api("/api/plan/current", { name: svc.name, current: svc.current,
-    items: svc.items.map((it) => ({ name: it.name || svcTypeLabel[it.type], type: it.type })) }).catch(() => {});
+    services: svc.names, bible: bibleId || "",
+    items: svc.items.map(({ _autoname, ...it }) => ({ ...it, name: it.name || svcTypeLabel[it.type] })) }).catch(() => {});
 }
+hooks.bible.push(() => { if (svc.loaded) publishPlan(); });
 $("svcSelect").onchange = async (e) => { if (svc.dirty) await svcSave(); if (e.target.value) svcOpen(e.target.value); };
 $("svcSave").onclick = () => svcSave(true);
 $("svcNew").onclick = async () => {
@@ -378,4 +478,6 @@ async function svcRefreshFiles() { try { svcFiles = await api("/api/backgrounds"
     if (list.length) await svcOpen(list[0].name);
     else { svc.name = "Sunday Service"; svc.items = usualOrder(); await svcSave(); renderItems(); }
   }
+  svc.loaded = true;
+  publishPlan();
 })();

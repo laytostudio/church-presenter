@@ -8,6 +8,7 @@ Uses only the Python standard library (no installs needed).
   * Optionally also sends the text to a vMix title input via the vMix HTTP API.
 """
 
+import base64
 import csv
 import ctypes
 import json
@@ -57,6 +58,12 @@ DEFAULT_SETTINGS = {
         "size_full": 100,           # text size in full screen, percent of the standard size
         "size_lower": 100,          # text size in the lower third, percent of the standard size
         "stream_layout": "lower",   # vMix/stream output: "lower" third or "full" screen
+        "layout_bible": "",        # the same, for Bible verses only ("" = as stream_layout)
+        "layout_song": "",         # the same, for songs and typed words
+        # what the words sit on: "picture" = your background, "shadow" = see-through, "box" = dark box
+        "style_bible_full": "picture", "style_bible_lower": "shadow",
+        "style_song_full": "picture", "style_song_lower": "shadow",
+        # (before 2.2 there was one style for everything)
         "stream_style": "shadow",   # "shadow" = see-through text; "box" = dark box; "picture" = background (full screen)
         "bg_kind": "color",         # projector background: "color", "preset" (ready-made style) or "image" (your picture)
         "bg_preset": "midnight",
@@ -73,6 +80,7 @@ DEFAULT_SETTINGS = {
     "remote": {"enabled": True, "pin": ""},     # phone remote (needs "vMix on another computer"/network mode)
     "update_repo": "laytostudio/church-presenter",  # GitHub repository that publishes new versions
     "auto_update_check": True,
+    "ndi": {"enabled": False},                  # stream picture as an NDI video source (app/ndi.py)
     "vmix": {
         "enabled": False,
         "host": "127.0.0.1",
@@ -138,6 +146,10 @@ def load_settings():
         with open(SETTINGS_FILE, encoding="utf-8") as f:
             raw = json.load(f)
         s = deep_merge(DEFAULT_SETTINGS, raw)
+        old = raw.get("display", {})
+        if old.get("stream_style") == "box" and "style_bible_full" not in old:      # keep a dark box someone chose
+            lay = "full" if old.get("stream_layout") == "full" else "lower"
+            s["display"]["style_bible_" + lay] = s["display"]["style_song_" + lay] = "box"
         if "first_run_done" not in raw:
             s["first_run_done"] = True      # someone already using version 1: no welcome wizard needed
     except Exception:
@@ -223,9 +235,31 @@ BIBLE_ORDER = ["KJV", "WEB", "BSB", "LSV", "FBV", "BBE", "ASV", "YLT", "DBY", "W
 BIBLE_PATHS = {}  # id -> file it was loaded from (so verse corrections can be saved back)
 
 
-def load_bibles():
+MY_BIBLES_SEEN = {}      # file -> (size, time), to notice files added while the app is open
+MY_BIBLES_LOCK = threading.Lock()
+
+
+def my_bible_files():
+    out = {}
+    for e in os.scandir(MY_BIBLE_DIR) if os.path.isdir(MY_BIBLE_DIR) else ():
+        if e.is_file():
+            out[e.name] = (e.stat().st_size, e.stat().st_mtime)
+    return out
+
+
+def check_my_bibles():
+    """A Bible was put in "my bibles" while the app is open: load it now, no restart needed."""
+    with MY_BIBLES_LOCK:
+        if my_bible_files() != MY_BIBLES_SEEN:
+            load_bibles((MY_BIBLE_DIR,))
+
+
+def load_bibles(folders=(BIBLE_DIR, MY_BIBLE_DIR)):
+    global BIBLES
     os.makedirs(MY_BIBLE_DIR, exist_ok=True)
-    for folder in (BIBLE_DIR, MY_BIBLE_DIR):
+    MY_BIBLES_SEEN.clear()
+    MY_BIBLES_SEEN.update(my_bible_files())
+    for folder in folders:
         for fn in sorted(os.listdir(folder)):
             if not fn.lower().endswith((".json", ".csv", ".tsv", ".txt")) or fn.lower().endswith(".about.txt"):
                 continue
@@ -243,15 +277,14 @@ def load_bibles():
                     first = b["copyright"].splitlines()[0].strip() if b["copyright"] else ""
                     if first.lower().startswith("name:"):   # optional first line "Name: New International Version (NIV)"
                         b["name"] = first[5:].strip() or b["name"]
-                BIBLES[b["id"]] = b
+                BIBLES = {**BIBLES, b["id"]: b}
                 BIBLE_PATHS[b["id"]] = path
                 BIBLE_JSON[b["id"]] = json.dumps(b, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                 print(f"  Bible loaded: {b['name']}")
             except Exception as e:
                 print(f"  ! Could not read Bible file {fn}: {e}")
     ordered = sorted(BIBLES, key=lambda k: (BIBLE_ORDER.index(k) if k in BIBLE_ORDER else 99, BIBLES[k]["name"].lower()))
-    for k in ordered:   # re-insert in the wanted order
-        BIBLES[k] = BIBLES.pop(k)
+    BIBLES = {k: BIBLES[k] for k in ordered}   # in the wanted order
 
 
 # --------------------------------------------------------------------------- songs
@@ -311,7 +344,7 @@ STATE = {"kind": "clear", "text": "", "reference": "", "version": 0}
 STATE_LOCK = threading.Lock()
 LISTENERS = {}          # queue -> role ("control", "output", "remote")
 LISTENERS_LOCK = threading.Lock()
-LIVE_FIELDS = ("kind", "text", "reference", "template", "media", "bg", "label")
+LIVE_FIELDS = ("kind", "text", "reference", "template", "media", "bg", "label", "cursor")
 
 
 def broadcast(message, roles=None):
@@ -406,7 +439,8 @@ def timer_action(body):
 
 # --------------------------------------------------------------------------- order of service plans
 SERVICE_DIR = os.path.join(DATA_DIR, "services")
-CURRENT_PLAN = {"name": "", "items": [], "current": -1}
+CURRENT_NEXT = {"now": None, "on": False, "next": None, "item": "", "song": None}     # what the Next button will show (phone remote)
+CURRENT_PLAN = {"name": "", "items": [], "current": -1, "services": [], "bible": ""}
 
 
 def service_path(name):
@@ -431,7 +465,10 @@ def remote_ok(handler):
     r = SETTINGS.get("remote", {})
     if handler.client_address[0] in ("127.0.0.1", "::1"):
         return True
-    return bool(r.get("enabled")) and handler.headers.get("X-PIN", "") == str(r.get("pin", ""))
+    # the live feed (/api/events) cannot send headers, so there the PIN is in the address
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(handler.path).query or "")
+    pin = handler.headers.get("X-PIN") or (query.get("pin") or [""])[0]
+    return bool(r.get("enabled")) and pin == str(r.get("pin", ""))
 
 
 # --------------------------------------------------------------------------- version and updates
@@ -564,6 +601,95 @@ def vmix_inputs():
                     "type": inp.get("type"), "fields": fields})
     version = (root.findtext("version") or "").strip()
     return {"ok": True, "version": version, "inputs": out}
+
+
+# --------------------------------------------------------------------------- NDI video output (app/ndi.py)
+NDI = {"proc": None, "status": {"state": "off"}, "pic": 0, "shot": 0, "jpeg": b""}      # pic = number of the picture on air
+NDI_LOCK = threading.Lock()
+NDI_SHOT = threading.Condition()
+
+
+def ndi_new_picture(n):
+    """Tells the phones that the picture on air changed (0 = NDI is off, then they draw it themselves)."""
+    NDI["pic"] = n
+    broadcast({"type": "pic", "n": n}, roles={"remote"})
+
+
+def ndi_shot():
+    """The picture NDI is sending right now, as a small JPEG. Several phones share one."""
+    want, proc = NDI["pic"], NDI["proc"]
+    if not want or not proc:
+        return None
+    with NDI_SHOT:
+        if NDI["shot"] < want:
+            try:
+                proc.stdin.write("shot\n")
+                proc.stdin.flush()
+            except (OSError, ValueError):
+                return None
+            NDI_SHOT.wait_for(lambda: NDI["shot"] >= want, timeout=3)
+        return NDI["jpeg"]
+
+
+def ndi_apply():
+    """Start or stop the NDI sender so it matches the setting."""
+    with NDI_LOCK:
+        want, proc = bool(SETTINGS["ndi"].get("enabled")), NDI["proc"]
+        if want and proc is None:
+            edge = find_edge()
+            if not edge:
+                NDI["status"] = {"state": "error", "note": "Microsoft Edge was not found on this computer."}
+                return
+            NDI["status"] = {"state": "starting"}
+            NDI["shot"] = 0
+            url = f"http://127.0.0.1:{PORT}/output?layout=lower&bg=transparent&fade=0"
+            NDI["proc"] = proc = subprocess.Popen(
+                [sys.executable, os.path.join(APP_DIR, "ndi.py"), edge, os.path.join(DATA_DIR, "edge-ndi"), url],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            threading.Thread(target=ndi_watch, args=(proc,), daemon=True).start()
+        elif not want:
+            NDI["status"] = {"state": "off"}
+            if proc:
+                NDI["proc"] = None
+                proc.kill()
+                ndi_new_picture(0)
+
+
+def ndi_watch(proc):
+    """Reads the sender's status lines; if it ever stops by itself, starts it again."""
+    last = {}
+    for line in proc.stdout:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if NDI["proc"] is not proc:
+            continue
+        if "pic" in m:
+            ndi_new_picture(m["pic"])
+            continue
+        if "shot" in m:
+            with NDI_SHOT:
+                NDI["shot"], NDI["jpeg"] = m["shot"], base64.b64decode(m["jpeg"])
+                NDI_SHOT.notify_all()
+            continue
+        last = m
+        with NDI_LOCK:
+            if NDI["proc"] is proc:
+                NDI["status"] = last
+    proc.wait()
+    with NDI_LOCK:
+        if NDI["proc"] is not proc:
+            return                              # switched off on purpose
+        NDI["proc"] = None
+    NDI["shot"] = 0
+    ndi_new_picture(0)
+    if last.get("state") in ("no-library", "error"):
+        return                                  # trying again will not help
+    print("  ! The NDI output stopped by itself. Starting it again.")
+    time.sleep(3)
+    ndi_apply()
 
 
 # --------------------------------------------------------------------------- local windows
@@ -763,6 +889,31 @@ class Handler(BaseHTTPRequestHandler):
             if not remote_ok(self):
                 return self.send_json({"error": "Wrong PIN"}, 403)
             return self.send_json(CURRENT_PLAN)
+        if p == "/api/remote/lists":              # what a phone can choose from when it edits the Order of Service
+            if not remote_ok(self):
+                return self.send_json({"error": "Wrong PIN"}, 403)
+            return self.send_json({
+                "songs": [{k: s[k] for k in ("id", "title", "book", "number")} for s in list_songs()["songs"]],
+                "media": list_backgrounds(),
+                "bibles": [{"id": b["id"], "name": b["name"]} for b in BIBLES.values()]})
+        if p == "/api/remote/screen":             # exactly what NDI is sending now
+            if not remote_ok(self):
+                return self.send_json({"error": "Wrong PIN"}, 403)
+            jpg = ndi_shot()
+            return self.send_bytes(jpg, "image/jpeg") if jpg else self.send_json({"error": "NDI is off"}, 404)
+        if p == "/api/remote/song":               # the words of one song: ?id=
+            if not remote_ok(self):
+                return self.send_json({"error": "Wrong PIN"}, 403)
+            path = song_path(urllib.parse.parse_qs(u.query).get("id", [""])[0])
+            if not path or not os.path.isfile(path):
+                return self.send_json({"error": "not found"}, 404)
+            return self.send_json({"lyrics": _read_text(path)})
+        if p == "/api/remote/find":               # songs with these words in them: ?q=
+            if not remote_ok(self):
+                return self.send_json({"error": "Wrong PIN"}, 403)
+            q = " ".join(urllib.parse.parse_qs(u.query).get("q", [""])[0].lower().split())
+            return self.send_json([s["id"] for s in list_songs()["songs"]
+                                   if q and q in " ".join(s["lyrics"].lower().split())][:100])
         if p == "/api/remote/check":
             return self.send_json({"ok": remote_ok(self)}, 200 if remote_ok(self) else 403)
         if p == "/api/update/check":
@@ -786,6 +937,7 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 return self.send_json({"live": dict(STATE), "display": SETTINGS["display"]})
         if p == "/api/bibles":
+            check_my_bibles()
             return self.send_json([{"id": b["id"], "name": b["name"], "copyright": b.get("copyright", ""),
                                     "editable": b.get("editable", False)}
                                    for b in BIBLES.values()])
@@ -805,6 +957,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"allow": bool(SETTINGS.get("allow_other_computers")), "port": PORT,
                                    "addresses": lan_addresses(), "computer": socket.gethostname(),
                                    "firewall": firewall_allows()})
+        if p == "/api/ndi":
+            if not self.local_only():
+                return
+            return self.send_json(NDI["status"])
         if p == "/api/vmix/inputs":
             if not self.local_only():
                 return
@@ -833,10 +989,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "bad request"}, 400)
         if p == "/api/remote/command":
             cmd = str(body.get("cmd", ""))
-            if cmd not in ("next", "prev", "query", "plan", "clear", "nextitem"):
+            if cmd not in ("next", "prev", "query", "plan", "clear", "nextitem", "look", "bible", "song", "planedit"):
                 return self.send_json({"ok": False}, 400)
+            if cmd != "clear" and CONTROLS["open"] <= 0:
+                return self.send_json({"ok": False, "error": "Church Presenter is not open on the computer."})
             if cmd == "clear":
                 set_live("clear", "", "")
+                broadcast({"type": "command", "cmd": "clear"}, roles={"control"})     # so Next brings the same verse back
+            elif cmd in ("look", "bible", "song", "planedit"):
+                data = body.get("data")
+                if not isinstance(data, dict) or len(json.dumps(data)) > 50000:
+                    return self.send_json({"ok": False, "error": "That is too long."}, 400)
+                broadcast({"type": "command", "cmd": cmd, "data": data}, roles={"control"})
             else:
                 broadcast({"type": "command", "cmd": cmd, "q": str(body.get("q", ""))[:120],
                            "index": int(body.get("index", -1))}, roles={"control"})
@@ -891,7 +1055,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send_json({"error": "bad request"}, 400)
         if p == "/api/show":
-            extra = {k: body[k] for k in ("template", "media", "bg", "label") if k in body}
+            extra = {k: body[k] for k in ("template", "media", "bg", "label", "cursor") if k in body}
             msg = set_live(str(body.get("kind", "bible")), str(body.get("text", "")), str(body.get("reference", "")), extra)
             return self.send_json({"ok": True, "version": msg["version"]})
         if p == "/api/timer":
@@ -914,8 +1078,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True})
         if p == "/api/plan/current":
             CURRENT_PLAN.update(name=str(body.get("name", "")), items=body.get("items", [])[:200],
-                                current=int(body.get("current", -1)))
+                                current=int(body.get("current", -1)),
+                                services=body.get("services", [])[:200], bible=str(body.get("bible", "")))
             broadcast({"type": "plan", "plan": CURRENT_PLAN}, roles={"remote"})
+            return self.send_json({"ok": True})
+        if p == "/api/plan/next":
+            CURRENT_NEXT.update({k: body.get(k) for k in CURRENT_NEXT})
+            broadcast({"type": "next", **CURRENT_NEXT}, roles={"remote"})
             return self.send_json({"ok": True})
         if p == "/api/update/install":
             try:
@@ -936,6 +1105,8 @@ class Handler(BaseHTTPRequestHandler):
             SETTINGS = deep_merge(SETTINGS, body)
             save_settings(SETTINGS)
             broadcast(display_message())
+            if "ndi" in body:
+                ndi_apply()
             return self.send_json(SETTINGS)
         if p == "/api/songs/save":
             number = body.get("number")
@@ -1014,7 +1185,7 @@ class Handler(BaseHTTPRequestHandler):
         # the control window says role=control; when the last one closes, the app can quit by itself
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query or "")
         role = (query.get("role") or ["output"])[0]
-        if role not in ("control", "output", "remote"):
+        if role not in ("control", "output", "remote") or (role == "remote" and not remote_ok(self)):
             role = "output"
         is_control = role == "control"
         self.send_response(200)
@@ -1031,6 +1202,8 @@ class Handler(BaseHTTPRequestHandler):
             first_msgs = [display_message(), first, timer_message()]
             if role == "remote":
                 first_msgs.append({"type": "plan", "plan": CURRENT_PLAN})
+                first_msgs.append({"type": "next", **CURRENT_NEXT})
+                first_msgs.append({"type": "pic", "n": NDI["pic"]})
             for m in first_msgs:
                 self.wfile.write(("data: " + json.dumps(m, ensure_ascii=False) + "\n\n").encode("utf-8"))
             self.wfile.flush()
@@ -1193,6 +1366,7 @@ def main():
     print("  Close it to quit Church Presenter.\n")
     if "--no-window" not in sys.argv:
         threading.Timer(0.3, open_window, args=(f"http://127.0.0.1:{PORT}/", "edge-control", (1440, 900))).start()
+    threading.Thread(target=ndi_apply, daemon=True).start()
     if QUIT_WHEN_CLOSED:
         threading.Thread(target=quit_when_window_closed, args=(httpd,), daemon=True).start()
     global HTTPD

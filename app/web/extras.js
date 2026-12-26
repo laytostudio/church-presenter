@@ -6,6 +6,7 @@ function settingsSection(sec) {
   document.querySelectorAll("#setSide button").forEach((b) => b.classList.toggle("on", b.dataset.sec === sec));
   document.querySelectorAll(".set-sec").forEach((s) => s.classList.toggle("hidden", s.id !== "sec-" + sec));
   if (sec === "remote") loadRemote();
+  if (sec === "vmix") loadNdi();
   if (sec === "help") renderCredits();
 }
 document.querySelectorAll("#setSide button").forEach((b) => b.onclick = () => settingsSection(b.dataset.sec));

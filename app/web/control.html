@@ -270,6 +270,13 @@
           <p class="muted">Switch <b>Lower third / Full screen</b> and the background style any time with the buttons on the right of the main screen (or <kbd>F3</kbd>).</p>
         </div>
         <div class="set-card pad">
+          <h2>NDI video <span class="muted">(like Holyrics - works with old and new vMix)</span></h2>
+          <p class="muted">Use this if the Web Browser input shows nothing or looks wrong. The words are sent as ready-made video, see-through background included.</p>
+          <label class="check"><input type="checkbox" id="ndiOn"> Send to vMix / OBS as NDI video</label>
+          <p class="muted" id="ndiStatus"></p>
+          <p class="muted">In vMix: <b>Add Input → NDI / Desktop Capture</b> → choose <b>Church Presenter</b>. Use this <i>or</i> the Web Browser input, not both.</p>
+        </div>
+        <div class="set-card pad">
           <h2>Optional: your own vMix title</h2>
           <p class="muted">Also send the words into one of your vMix Title inputs (GT titles) using vMix's Web Controller. Turn on <i>Settings → Web Controller</i> in vMix first.</p>
           <label class="check"><input type="checkbox" id="vmixEnabled"> Send text to a vMix title</label>
@@ -385,10 +392,10 @@
       </div>
       <div class="col-title look-title">vMix / stream look</div>
       <div class="look-row">
-        <div class="seg2" id="layoutSeg" title="F3 switches">
-          <button data-v="lower">Lower third</button><button data-v="full">Full screen</button>
+        <div class="look-kinds" title="F3 switches the one that is on screen">
+          <span>Bible</span><div class="seg2" data-look="bible"><button data-v="lower">Lower third</button><button data-v="full">Full screen</button></div><select class="style-sel" data-style="bible" title="What the Bible words sit on"></select>
+          <span>Songs</span><div class="seg2" data-look="song"><button data-v="lower">Lower third</button><button data-v="full">Full screen</button></div><select class="style-sel" data-style="song" title="What the song words sit on"></select>
         </div>
-        <select id="styleSel" class="style-sel" title="Background style for the stream"></select>
       </div>
     </div>
     <div class="live-hist">

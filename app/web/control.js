@@ -53,6 +53,7 @@ async function loadBible(id) {
   if (!bibles[id]) bibles[id] = await api("/api/bible/" + encodeURIComponent(id));
   bibleId = id;
   store.set("bible", id);
+  runHooks("bible", id);
   buildBooks();
   showChapter(nav.book, nav.chapter, false);
 }
@@ -114,7 +115,7 @@ function sendLive(item) {
   if (item.kind === "media") runHooks("medialive", item.extra.media);
   updateLiveUI(item.reference || item.label);
   if (pending) { pending.onAir = samePlace(pending.cursor, cursor); renderPreviewInfo(); }
-  api("/api/show", { kind: item.kind, text: item.text, reference: item.reference, ...(item.label ? { label: item.label } : {}), ...item.extra })
+  api("/api/show", { kind: item.kind, text: item.text, reference: item.reference, ...(item.label ? { label: item.label } : {}), ...item.extra, cursor: item.cursor })
     .catch(() => toast("Could not reach Church Presenter. Please start it again."));
 }
 function samePlace(a, b) { return !!a && !!b && !b.cleared && JSON.stringify({ ...a, cleared: 0 }) === JSON.stringify({ ...b, cleared: 0 }); }
@@ -149,7 +150,7 @@ function goLivePreview() {
   return true;
 }
 // other parts of the screen (Order of Service, Media, Timer) plug in here
-const hooks = { step: [], message: [], settings: [], live: [], preview: [], planlive: [], medialive: [] };
+const hooks = { step: [], message: [], settings: [], live: [], preview: [], planlive: [], medialive: [], bible: [], songs: [], online: [] };
 const runHooks = (name, ...a) => { for (const f of hooks[name]) { try { if (f(...a)) return true; } catch (e) { console.error(e); } } return false; };
 // Long text -> parts of about `limit` letters, broken at a natural pause (. ; : , ) so words stay big.
 function splitLong(text, limit) {
@@ -168,7 +169,7 @@ function splitLong(text, limit) {
   if (cur) parts.push(cur);
   return parts;
 }
-function showVerses(book, chapter, v1, v2, part = 0) {
+function versesText(book, chapter, v1, v2, part = 0) {
   const ch = bible().books[book].chapters[chapter];
   v2 = v2 || v1;
   const lines = [];
@@ -179,8 +180,12 @@ function showVerses(book, chapter, v1, v2, part = 0) {
   const ref = refText(book, chapter, v1, v2);
   const more = pieces.length > 1 ? `  (${part + 1}/${pieces.length})` : "";
   const text = pieces[part] + (part < pieces.length - 1 ? " …" : "");
-  goLive("bible", text, `${ref} (${bibleId})${more}`, { kind: "bible", bible: bibleId, book, chapter, v1, v2, part, parts: pieces.length }, "", null,
-    { type: "bible", label: ref, bible: bibleId, book, chapter, v1, v2, preview: ch[v1 - 1] });
+  return { text, ref, reference: `${ref} (${bibleId})${more}`, v2, part, parts: pieces.length };
+}
+function showVerses(book, chapter, v1, v2, part = 0) {
+  const t = versesText(book, chapter, v1, v2, part);
+  goLive("bible", t.text, t.reference, { kind: "bible", bible: bibleId, book, chapter, v1, v2: t.v2, part: t.part, parts: t.parts }, "", null,
+    { type: "bible", label: t.ref, bible: bibleId, book, chapter, v1, v2: t.v2, preview: bible().books[book].chapters[chapter][v1 - 1] });
   if (nav.book !== book || nav.chapter !== chapter) showChapter(book, chapter, false);
   else markVerses();
   scrollToVerse(v1);
@@ -198,29 +203,35 @@ function clearScreen() {
   api("/api/clear", {});
 }
 function step(dir) { live(() => stepLive(dir)); }
+// where Next / Prev lands, without showing it (the phone remote shows what comes next): arguments for showVerses, or null
+function bibleStep(dir) {
+  const b = bible();
+  let { book, chapter } = cursor;
+  const part = cursor.part || 0, parts = cursor.parts || 1;
+  if (cursor.cleared) return [book, chapter, cursor.v1, cursor.v2, part];
+  // a long verse shown in parts: move through its parts first
+  if (dir > 0 && part < parts - 1) return [book, chapter, cursor.v1, cursor.v2, part + 1];
+  if (dir < 0 && part > 0) return [book, chapter, cursor.v1, cursor.v2, part - 1];
+  let v = dir > 0 ? (cursor.v2 || cursor.v1) + 1 : cursor.v1 - 1;
+  if (v > b.books[book].chapters[chapter].length) {
+    if (chapter + 1 < b.books[book].chapters.length) { chapter++; v = 1; } else return null;
+  } else if (v < 1) {
+    if (chapter > 0) { chapter--; v = b.books[book].chapters[chapter].length; } else return null;
+  }
+  return [book, chapter, v, v, dir < 0 ? -1 : 0]; // going back lands on the last part
+}
+function songStep(dir) {      // {song, index} or null
+  const song = songById(cursor.id), index = cursor.cleared ? cursor.index : cursor.index + dir;
+  return song && index >= 0 && index < splitSlides(song.lyrics).length ? { song, index } : null;
+}
 function stepLive(dir) {
   if (!cursor) return;
   if (cursor.kind === "bible") {
-    const b = bible();
-    let { book, chapter } = cursor;
-    const part = cursor.part || 0, parts = cursor.parts || 1;
-    if (cursor.cleared) return showVerses(book, chapter, cursor.v1, cursor.v2, part);
-    // a long verse shown in parts: move through its parts first
-    if (dir > 0 && part < parts - 1) return showVerses(book, chapter, cursor.v1, cursor.v2, part + 1);
-    if (dir < 0 && part > 0) return showVerses(book, chapter, cursor.v1, cursor.v2, part - 1);
-    let v = dir > 0 ? (cursor.v2 || cursor.v1) + 1 : cursor.v1 - 1;
-    if (v > b.books[book].chapters[chapter].length) {
-      if (chapter + 1 < b.books[book].chapters.length) { chapter++; v = 1; } else return;
-    } else if (v < 1) {
-      if (chapter > 0) { chapter--; v = b.books[book].chapters[chapter].length; } else return;
-    }
-    showVerses(book, chapter, v, v, dir < 0 ? -1 : 0); // going back lands on the last part
+    const to = bibleStep(dir);
+    if (to) showVerses(...to);
   } else if (cursor.kind === "song") {
-    const song = songById(cursor.id);
-    if (!song) return;
-    const n = splitSlides(song.lyrics).length;
-    const i = cursor.cleared ? cursor.index : cursor.index + dir;
-    if (i >= 0 && i < n) showSlide(song, i);
+    const to = songStep(dir);
+    if (to) showSlide(to.song, to.index);
   } else runHooks("step", dir);
 }
 function updateLiveUI(label) {
@@ -384,21 +395,9 @@ function scrollToVerse(v) {
 }
 
 // ---------------------------------------------------------------- songs
-function splitSlides(lyrics) {
-  const out = [];
-  for (const block of lyrics.replace(/\r/g, "").split(/\n\s*\n/)) {
-    const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) continue;
-    let label = "";
-    const m = lines[0].match(/^\[(.+)\]$/) || lines[0].match(/^(verse\s*\d*|chorus|refrain|bridge|pre-?chorus|tag|ending|intro|outro)\s*\d*:?$/i);
-    if (m) { label = m[1] || lines[0]; lines.shift(); }
-    if (lines.length) out.push({ label, text: lines.join("\n") });
-  }
-  return out;
-}
+const { splitSlides, bookCode } = CP;
 // hymn books: each has a short code from its initials ("Sacred Songs and Solos" -> SSS) for typing "sss 23"
 let books = [];
-const bookCode = (name) => name.split(/\s+/).filter((w) => !/^(and|of|the|&)$/i.test(w)).map((w) => w[0]).join("").toUpperCase();
 const songName = (s) => (s.number ? `${s.number}. ` : "") + s.title;
 const songById = (id) => songs.find((x) => x.id === id);
 async function loadSongs(selectId) {
@@ -412,6 +411,7 @@ async function loadSongs(selectId) {
   renderSongList();
   if (selectId) { const s = songById(selectId); if (s) openSong(s); }
   else if (currentSong) { const s = songById(currentSong.id); s ? openSong(s) : clearSongView(); }
+  runHooks("songs");
 }
 function renderSongList() {
   const f = $("songFilter").value.trim().toLowerCase();
@@ -650,7 +650,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "F2") { e.preventDefault(); switchTab("songs"); return; }
   if (e.key === "F4") { e.preventDefault(); live(() => runHooks("message", { type: "command", cmd: "nextitem" })); return; }
   if (e.key === "Enter" && e.ctrlKey && !document.querySelector(".modal:not(.hidden)")) { e.preventDefault(); goLivePreview(); return; }
-  if (e.key === "F3") { e.preventDefault(); setLook("stream_layout", settings.display.stream_layout === "full" ? "lower" : "full"); return; }
+  if (e.key === "F3") { e.preventDefault(); toggleLayout(); return; }
   if (!$("editor").classList.contains("hidden")) { if (e.key === "Escape") $("edCancel").click(); return; }
   if (!$("verseEditor").classList.contains("hidden")) { if (e.key === "Escape") $("veCancel").click(); return; }
   if (!$("usePick").classList.contains("hidden")) { if (e.key === "Escape") $("useCancel").click(); return; }
@@ -702,30 +702,35 @@ $("bibleSelect").onchange = (e) => loadBible(e.target.value);
 // vMix / stream look: lower third or full screen + the background style. Changes the live output at once.
 //   Lower third: Shadow (see-through) | Dark box.   Full screen: B Background | T Transparent | D Dark.
 const LOOK_STYLES = {
-  lower: [["shadow", "Shadow only (see-through)"], ["box", "Dark box"]],
-  full: [["picture", "B · Background"], ["shadow", "T · Transparent"], ["box", "D · Dark"]],
+  lower: [["shadow", "Shadow"], ["box", "Dark box"]],
+  full: [["picture", "Background"], ["shadow", "Shadow"], ["box", "Dark"]],
 };
+// Bible verses and songs each have their own: lower third or full screen
+const layoutOf = (kind) => (settings.display["layout_" + kind] || settings.display.stream_layout) === "full" ? "full" : "lower";
+function toggleLayout() {      // F3: the one on screen; with nothing on screen, the tab you are in
+  const kind = cursor && !cursor.cleared && (cursor.kind === "bible" || cursor.kind === "song") ? cursor.kind
+    : $("tab-songs").classList.contains("active") ? "song" : "bible";
+  const to = layoutOf(kind) === "full" ? "lower" : "full";
+  setLook("layout_" + kind, to);
+  toast(`${kind === "bible" ? "Bible" : "Songs"}: ${to === "full" ? "full screen" : "lower third"}`);
+}
 function markLook() {
   if (!settings) return;
-  const lay = settings.display.stream_layout === "full" ? "full" : "lower";
-  let st = settings.display.stream_style || "shadow";
-  if (lay === "lower" && st === "picture") st = "box";
-  document.querySelectorAll("#layoutSeg button").forEach((b) => b.classList.toggle("active", b.dataset.v === lay));
-  const sel = $("styleSel");
-  sel.replaceChildren(...LOOK_STYLES[lay].map(([v, t]) => new Option(t, v)));
-  sel.value = st;
+  document.querySelectorAll("[data-look] button").forEach((b) => b.classList.toggle("active", b.dataset.v === layoutOf(b.parentElement.dataset.look)));
+  document.querySelectorAll("[data-style]").forEach((sel) => {       // the style of the layout that is chosen now
+    const lay = layoutOf(sel.dataset.style);
+    sel.replaceChildren(...LOOK_STYLES[lay].map(([v, t]) => new Option(t, v)));
+    sel.value = settings.display[`style_${sel.dataset.style}_${lay}`] || LOOK_STYLES[lay][0][0];
+  });
 }
 async function setLook(key, value) {
-  const d = { [key]: value };
-  // lower third has no background picture: switch it to the dark box
-  if (key === "stream_layout" && value === "lower" && settings.display.stream_style === "picture") d.stream_style = "box";
-  settings = await api("/api/settings", { display: d });
+  settings = await api("/api/settings", { display: { [key]: value } });
   markLook();
   // show the stream look in the little preview so you can see the change
   setPreviewLayout("lower");
 }
-document.querySelectorAll("#layoutSeg button").forEach((b) => b.onclick = () => setLook("stream_layout", b.dataset.v));
-$("styleSel").onchange = (e) => setLook("stream_style", e.target.value);
+document.querySelectorAll("[data-look] button").forEach((b) => b.onclick = () => setLook("layout_" + b.parentElement.dataset.look, b.dataset.v));
+document.querySelectorAll("[data-style]").forEach((s) => s.onchange = () => setLook(`style_${s.dataset.style}_${layoutOf(s.dataset.style)}`, s.value));
 document.querySelectorAll(".seg2 button").forEach((b) => b.addEventListener("mouseup", () => b.blur()));
 // right panel: Order of Service | Recent
 document.querySelectorAll("#panelTabs button").forEach((b) => b.onclick = () => {
@@ -750,20 +755,43 @@ applyTheme(THEMES.includes(store.get("theme", "auto")) ? store.get("theme", "aut
 // connection light: listen to the same live feed the outputs use
 function watchConnection() {
   const es = new EventSource("/api/events?role=control");
-  es.onopen = () => $("conn").classList.add("ok");
+  es.onopen = () => { $("conn").classList.add("ok"); runHooks("online"); };
   es.onerror = () => $("conn").classList.remove("ok");
   es.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === "command") remoteCommand(m);
     else if (m.type === "live" && !cursor && m.kind !== "clear") {
       // the window was opened again while something is on screen: show what it is
-      cursor = { kind: "restored" };
+      cursor = m.cursor && (m.cursor.kind === "bible" || m.cursor.kind === "song") ? m.cursor : { kind: "restored" };
       updateLiveUI(m.kind === "bible" ? m.reference : m.label || m.kind);
     } else runHooks("message", m);
   };
 }
 // the phone remote asks; this screen does the work (so it works exactly like typing here)
-function remoteCommand(m) { live(() => remoteCommandLive(m)); }   // the phone has no preview: straight to live
+async function remoteSong(id, index) {
+  if (!songById(id)) await loadSongs();      // a song file added after this window was opened
+  const s = songById(id);
+  if (!s) return;
+  openSong(s, true);
+  live(() => showSlide(s, index));
+}
+async function remoteBible(id) {
+  if (![...$("bibleSelect").options].some((o) => o.value === id) || id === bibleId) return;
+  $("bibleSelect").value = id;
+  await loadBible(id);
+  if (cursor && cursor.kind === "bible" && !cursor.cleared) {      // a verse is on screen: show it in the new version
+    const n = bible().books[cursor.book]?.chapters[cursor.chapter]?.length;
+    if (n) live(() => showVerses(cursor.book, cursor.chapter, Math.min(cursor.v1, n), Math.min(cursor.v2 || cursor.v1, n)));
+  }
+}
+function remoteCommand(m) {
+  if (m.cmd === "clear") { cursor = cursor ? { ...cursor, cleared: true } : null; updateLiveUI(null); return; }
+  if (m.cmd === "look") { if (["bible", "song"].includes(m.data.kind)) setLook("layout_" + m.data.kind, m.data.value === "full" ? "full" : "lower"); return; }
+  if (m.cmd === "bible") { remoteBible(String(m.data.id)); return; }
+  if (m.cmd === "song") { remoteSong(String(m.data.id), +m.data.index || 0); return; }
+  if (m.cmd === "planedit") { runHooks("message", m); return; }
+  live(() => remoteCommandLive(m));
+}   // the phone has no preview: straight to live
 function remoteCommandLive(m) {
   if (m.cmd === "next") step(1);
   else if (m.cmd === "prev") step(-1);
@@ -812,6 +840,28 @@ async function loadNetwork() {
     : "";
   $("fwBtn").classList.toggle("hidden", n.firewall === true);
 }
+// ---- NDI video output
+let ndiTimer = null;
+async function loadNdi() {
+  clearTimeout(ndiTimer);
+  let s;
+  try { s = await api("/api/ndi"); } catch { return; }
+  const box = $("ndiStatus");
+  box.textContent = s.state === "on" ? (s.receivers ? `✓ On. ${s.receivers} program${s.receivers > 1 ? "s are" : " is"} receiving it.` : "✓ On. Waiting for vMix or OBS to pick “Church Presenter”.")
+    : s.state === "starting" ? "Starting…"
+    : s.state === "no-library" ? "This computer has no NDI library yet. Install the free “NDI Tools”, then switch this off and on again. "
+    : s.state === "error" ? "NDI could not start: " + (s.note || "") : "";
+  if (s.state === "no-library") {
+    const b = el("button", "small", "Get NDI Tools");
+    b.onclick = () => api("/api/open-url", { url: "https://ndi.video/tools/" });
+    box.append(b);
+  }
+  if (s.state !== "off" && !$("sec-vmix").classList.contains("hidden")) ndiTimer = setTimeout(loadNdi, 2000);
+}
+$("ndiOn").onchange = async (e) => {
+  settings = await api("/api/settings", { ndi: { enabled: e.target.checked } });
+  loadNdi();
+};
 $("vmixWhere").onchange = async (e) => {
   const allow = e.target.value === "other";
   const r = await api("/api/network", { allow });
@@ -852,6 +902,7 @@ const REF_POS = [["under", "Under the verse"], ["above", "Above the verse"], ["e
 for (const id of ["dRefFull", "dRefLower"]) $(id).replaceChildren(...REF_POS.map(([v, t]) => new Option(t, v)));
 function fillSettings() {
   const v = settings.vmix, d = settings.display;
+  $("ndiOn").checked = !!(settings.ndi && settings.ndi.enabled);
   $("vmixEnabled").checked = !!v.enabled; $("vmixHost").value = v.host; $("vmixPort").value = v.port;
   $("vmixOverlay").value = String(v.overlay || 0);
   const t = $("vmixTitle");
