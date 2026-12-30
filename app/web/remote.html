@@ -99,6 +99,7 @@ select, textarea { font: inherit; color: var(--text); background: var(--field); 
 #full .ttime { font-size: min(30vw, 40vh); }
 #full .lbl { color: var(--muted); font-size: 18px; }
 #full button { position: absolute; top: 14px; right: 14px; }
+#lost { padding: 10px 14px; background: #b3261e; color: #fff; font-size: 14px; line-height: 1.4; }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; z-index: 9; }
 </style>
 </head>
@@ -114,6 +115,7 @@ select, textarea { font: inherit; color: var(--text); background: var(--field); 
 <div id="app" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0">
   <header><span id="badge" class="badge">OFF</span><span id="liveText">Nothing on screen</span><button id="themeBtn" title="Only changes this phone"></button><span id="conn" class="dot"></span></header>
   <nav><button data-t="control" class="on">Control</button><button data-t="songs">Songs</button><button data-t="plan">Order</button><button data-t="timer">Timer</button></nav>
+  <div id="lost" class="hidden"><b>Not connected to <span id="lostName"></span>.</b> Trying again…<br>Using another laptop now? Open the address shown on that laptop, in <b>Settings › Phone remote</b>.</div>
   <main>
     <section id="t-control">
       <div id="screenBox"><iframe id="screen" title="What is on screen now" tabindex="-1"></iframe><img id="shot" class="hidden" alt="What vMix gets now"></div>
@@ -121,6 +123,7 @@ select, textarea { font: inherit; color: var(--text); background: var(--field); 
       <div id="ctlSong" class="hidden"><b id="ctlName"></b><div class="items" id="ctlSlides"></div></div>
       <div class="nextbox"><b id="nextTitle">Next</b><div id="nextText"></div></div>
       <div class="typebar"><input id="q" placeholder="John 3:16  ·  sss 23  ·  16" autocomplete="off" enterkeyhint="go"><button id="qGo" class="primary">Show</button></div>
+      <button id="msgNew" class="wide">Type a message for the screen</button>
       <div class="setrow" style="margin-bottom:12px"><span>Screen</span><div class="seg" id="screenSeg"><button data-v="lower">vMix / NDI</button><button data-v="full">Projector</button></div></div>
       <div class="setrow"><span>Version</span><select id="bibleSel" aria-label="Bible version"></select></div>
       <div class="setrow"><span>Bible</span><div class="seg" data-look="bible"><button data-v="lower">Lower third</button><button data-v="full">Full screen</button></div></div>
@@ -128,7 +131,7 @@ select, textarea { font: inherit; color: var(--text); background: var(--field); 
     </section>
     <section id="t-songs" class="hidden">
       <div id="songPick">
-        <select id="songBook" aria-label="Which songs" style="margin-bottom:8px"></select>
+        <div class="planbar" style="margin-bottom:8px"><select id="songBook" aria-label="Which songs"></select><button id="songNew">+ New song</button></div>
         <input id="songQ" placeholder="Search: title, number or words" autocomplete="off" style="margin-bottom:12px">
         <div class="items" id="songItems"></div>
         <p class="muted" id="songMore"></p>
@@ -138,6 +141,7 @@ select, textarea { font: inherit; color: var(--text); background: var(--field); 
         <h2 id="songName" style="font:600 19px Georgia,serif;margin:4px 0"></h2>
         <div class="muted" style="margin-bottom:10px">Tap a verse to show it on screen.</div>
         <div class="items" id="songSlides"></div>
+        <button id="songEdit" class="wide hidden" style="margin-top:12px">Correct the words</button>
       </div>
     </section>
     <section id="t-plan" class="hidden">
@@ -176,29 +180,41 @@ const $ = (id) => document.getElementById(id);
 let pin = ""; try { pin = localStorage.getItem("cpPin") || ""; } catch {}
 let timer = null, offset = 0, plan = { items: [], current: -1 }, toastT, editing = false, lists = null, sheetSave = null;
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.add("hidden"), 2500); }
+// never wait long for a computer that is gone: give up, say so, and look for it again
+async function get(path, opts, ms) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
+  try { const r = await fetch(path, { ...opts, signal: stop.signal }); const body = await r.text(); return { status: r.status, ok: r.ok, json: () => JSON.parse(body) }; }
+  finally { clearTimeout(t); }
+}
 async function call(path, body) {
-  const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-PIN": pin }, body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 403) { showPin("The PIN changed or the phone remote was turned off."); throw new Error("pin"); }
+  if (body && !linked) throw new Error("away");      // do not keep a tap for later: it could land on another laptop
+  let r;
+  try { r = await get(path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-PIN": pin }, body: body ? JSON.stringify(body) : undefined }, body ? 4000 : 15000); }
+  catch (e) { if (es) connect(); throw e; }
+  if (r.status === 403) { showPin(PIN_CHANGED); throw new Error("pin"); }
   return r.json();
 }
-function showPin(msg) { $("app").classList.add("hidden"); $("pinScreen").classList.remove("hidden"); $("pinErr").textContent = msg || ""; }
+const PIN_CHANGED = "This may be another computer now, or the PIN was changed. Type the PIN shown on the computer you are using.";
+function showPin(msg) { unlink(); $("app").classList.add("hidden"); $("pinScreen").classList.remove("hidden"); $("pinErr").textContent = msg || ""; }
 async function tryPin(p) {
   pin = p;
-  const r = await fetch("/api/remote/check", { headers: { "X-PIN": p } }).catch(() => null);
+  const r = await get("/api/remote/check", { headers: { "X-PIN": p } }, 5000).catch(() => null);
   if (r && r.ok) {
     try { localStorage.setItem("cpPin", p); } catch {}
     $("pinScreen").classList.add("hidden"); $("app").classList.remove("hidden");
     connect(); return true;
   }
-  showPin(r ? "Wrong PIN, or the phone remote is turned off in Settings." : "Cannot reach the church computer. Same Wi-Fi?");
+  showPin(r ? "Wrong PIN, or the phone remote is turned off in Settings. Each computer has its own PIN." : "Cannot reach the church computer. Same Wi-Fi? If you now use another laptop, open the address shown on that laptop.");
+  if (!r) setTimeout(() => { if (!es && pin === p && !$("pin").value) tryPin(p); }, 3000);      // it may still be starting
   return false;
 }
 $("pinGo").onclick = () => tryPin($("pin").value.trim());
 $("pin").onkeydown = (e) => { if (e.key === "Enter") $("pinGo").click(); };
 
-const cmd = (c, extra) => call("/api/remote/command", { cmd: c, ...(extra || {}) })
+const send = (path, body) => call(path, body)
   .then((r) => { if (r && r.ok === false) toast(r.error || "That did not work."); return r; })
-  .catch((e) => { if (e.message !== "pin") toast("Cannot reach the church computer."); });
+  .catch((e) => { if (e.message !== "pin") toast(e.message === "away" ? "Not connected to the church computer. Nothing was sent." : "No answer from the church computer."); });
+const cmd = (c, extra) => send("/api/remote/command", { cmd: c, ...(extra || {}) });
 const edit = (op, extra) => cmd("planedit", { data: { op, ...(extra || {}) } });
 $("prev").onclick = () => cmd("prev");
 $("next").onclick = () => cmd("next");
@@ -292,7 +308,8 @@ $("sheetOk").onclick = async () => {
   if (!sheetSave) return;
   const sent = sheetSave();
   if (!sent) return;                       // something is missing; the page said what
-  const r = await sent;
+  $("sheetOk").disabled = true;            // one tap sends it once
+  const r = await sent.finally(() => { $("sheetOk").disabled = false; });
   if (r && r.ok) closeSheet();             // keep what was typed if it did not arrive
 };
 const field = (label, input) => { const l = mk("label", null, label); l.append(input); return l; };
@@ -331,6 +348,63 @@ function matchSongs(q, from) {      // "sss 23", "23" or words of the title
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   return from.filter((x) => { const h = songLine(x).toLowerCase(); return words.every((w) => /^\d+$/.test(w) && x.number ? String(x.number) === w : h.includes(w)); });
 }
+
+// ---- a message typed here goes straight on screen; Next (or a tap on a verse of the song) brings back what was there
+const area = (value, rows, ph, onInput) => { const t = mk("textarea"); t.rows = rows; t.value = value || ""; t.placeholder = ph; t.oninput = () => onInput(t.value); return t; };
+let msgText = "";          // kept if the page is closed without sending
+$("msgNew").onclick = () => {
+  let look = kept("cpMsgLook", "lower"), last = [];
+  try { last = JSON.parse(kept("cpMsgs", "[]")); } catch {}
+  const words = area(msgText, 5, "e.g. The owner of the blue car, please see the ushers", (v) => { msgText = v; });
+  const seg = mk("div", "seg"), pick = (v) => { look = v; keep("cpMsgLook", v); seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); };
+  for (const [v, t] of [["lower", "Lower third"], ["full", "Full screen"]]) { const b = mk("button", null, t); b.dataset.v = v; b.onclick = () => pick(v); seg.append(b); }
+  pick(look);
+  const row = mk("div", "setrow"); row.append(mk("span", null, "Where"), seg);
+  const parts = [field("Message", words), row, mk("p", "muted", "Lower third = at the bottom, over the camera, in vMix / NDI. The projector always fills the screen. An empty line starts another screen.")];
+  if (last.length) {
+    const box = mk("div", "items");
+    box.append(...last.map((t) => { const b = mk("button", "slide", t); b.onclick = () => { words.value = msgText = t; $("sheetBody").scrollTop = 0; }; return b; }));
+    parts.push(mk("div", "muted", "Used before (tap to use again):"), box);
+  }
+  openSheet("Message", parts, () => {
+    const t = msgText.trim();
+    if (!t) { toast("Type the message first."); return null; }
+    if (t.length > 2000) { toast("That is too long for the screen."); return null; }
+    return cmd("words", { data: { text: t, look } }).then((r) => {
+      if (r && r.ok) { msgText = ""; keep("cpMsgs", JSON.stringify([t, ...last.filter((x) => x !== t)].slice(0, 5))); }
+      return r;
+    });
+  }, "Show");
+  words.focus();
+};
+
+// ---- a new song, or correcting the words of one of "My songs"
+function songSheet(x, lyrics) {
+  let title = x ? x.title : "", words = lyrics || "";
+  const parts = x ? [] : [field("Title", inputOf("", (v) => { title = v; }, "Name of the song"))];
+  parts.push(field("Words", area(words, 14, "Verse 1\nfirst line\nsecond line\n\nChorus\nfirst line\nsecond line", (v) => { words = v; })),
+    mk("p", "muted", "An empty line starts a new slide. You can write Verse 1, Chorus or Bridge on its own line above a part. Saving does not show it on screen."));
+  openSheet(x ? x.title : "New song", parts, () => {
+    if (!title.trim()) { toast("Type the title first."); return null; }
+    if (!CP.splitSlides(words).length) { toast("Type the words first."); return null; }
+    return send("/api/remote/song/save", { title: title.trim(), lyrics: words, ...(x ? { id: x.id } : {}) }).then(async (r) => {
+      if (!r || !r.ok) return r;
+      lists = null;
+      try { await loadLists(); } catch {}
+      listSongs();
+      showSong({ id: r.id, title: r.id }, CP.splitSlides(words));      // open it, ready to tap
+      toast(x ? "Saved." : "Saved in My songs. Tap a part to show it.");
+      return r;
+    });
+  });
+}
+$("songNew").onclick = () => songSheet(null);
+$("songEdit").onclick = async () => {
+  const x = song;
+  let r = null;
+  try { r = await call("/api/remote/song?id=" + encodeURIComponent(x.id)); } catch {}
+  if (r && r.lyrics) songSheet({ id: x.id, title: x.id }, r.lyrics); else toast("Could not get the words. Try again.");
+};
 
 // ---- Order tab: an item opens first; it goes on screen only from here
 function lookItem(it, i) {
@@ -392,7 +466,11 @@ async function slidesOf(id) {
 async function openSong(x) {
   const slides = await slidesOf(x.id);
   if (!slides.length) { toast("This song has no words."); return; }
+  showSong(x, slides);
+}
+function showSong(x, slides) {
   song = x;
+  $("songEdit").classList.toggle("hidden", x.id.includes("/"));        // hymn books are changed on the computer
   $("songName").textContent = x.name || songLine(x);
   $("songSlides").replaceChildren(...slideButtons(x.id, slides));
   $("songPick").classList.add("hidden"); $("songView").classList.remove("hidden");
@@ -511,13 +589,12 @@ const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const kept = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 function sizeScreen() { $("screen").style.transform = `scale(${$("screenBox").clientWidth / 1920})`; }
 // With NDI on, "vMix / NDI" is the very picture NDI is sending, made by the computer. Otherwise this phone draws it.
-let view = kept("cpView", "lower"), picNow = 0, picShown = 0, picBusy = false;
+let view = kept("cpView", "lower"), picNow = 0, picShown = 0, picBusy = null;
 function getPic() {
   if (picBusy || view !== "lower" || !picNow || picShown === picNow) return;
-  picBusy = true;
-  const n = picNow, i = new Image();
-  i.onload = () => { picBusy = false; picShown = n; $("shot").src = i.src; getPic(); };
-  i.onerror = () => { picBusy = false; setTimeout(getPic, 1000); };
+  const n = picNow, i = picBusy = new Image();
+  i.onload = () => { if (picBusy !== i) return; picBusy = null; picShown = n; $("shot").src = i.src; getPic(); };
+  i.onerror = () => { if (picBusy !== i) return; picBusy = null; setTimeout(getPic, 1000); };
   i.src = `/api/remote/screen?pin=${encodeURIComponent(pin)}&n=${n}&t=${Date.now()}`;
 }
 function newPic(n) { const was = !!picNow; picNow = n; if (!n) picShown = 0; if (!!n !== was) showScreen(view); else getPic(); }
@@ -556,16 +633,43 @@ function markLook(d) {
   document.querySelectorAll("[data-look] button").forEach((b) =>
     b.classList.toggle("on", b.dataset.v === ((d["layout_" + b.parentElement.dataset.look] || d.stream_layout) === "full" ? "full" : "lower")));
 }
-let es = null;
+// ---- the link to the computer. It says something every 3 seconds; when it goes quiet (switched off, Wi-Fi gone)
+// the phone says so and keeps trying. When another laptop answers at the same address, the page starts afresh.
+var es = null, linked = false, heard = 0, computer = "", appVersion = "", lostT = null;
+function setLinked(on) {
+  linked = on; $("conn").classList.toggle("ok", on);
+  if (on) { clearTimeout(lostT); lostT = null; $("lost").classList.add("hidden"); return; }
+  if (!lostT) lostT = setTimeout(() => {
+    $("lostName").textContent = computer || "the church computer"; $("lost").classList.remove("hidden");
+    $("badge").textContent = "OFF"; $("badge").classList.remove("on"); $("liveText").textContent = "Not connected";
+  }, 1500);
+}
+function unlink() { if (es) es.close(); es = null; linked = false; clearTimeout(lostT); lostT = null; if ($("lost")) $("lost").classList.add("hidden"); }
+function hello(m) {
+  if (computer && (m.computer !== computer || m.version !== appVersion)) { es.close(); location.reload(); return; }
+  computer = m.computer; appVersion = m.version;
+  setLinked(true);
+  lists = null; fillBibles(); picShown = 0; picBusy = null;
+  $("screen").removeAttribute("src"); showScreen(view);
+}
+setInterval(() => { if (es && !document.hidden && Date.now() - heard > (linked ? 8000 : 5000)) connect(); }, 1000);
 function connect() {
   if (es) es.close();
-  lists = null; fillBibles(); picShown = 0; showScreen(view);
-  es = new EventSource("/api/events?role=remote&pin=" + encodeURIComponent(pin));
-  es.onopen = () => $("conn").classList.add("ok");
-  es.onerror = () => $("conn").classList.remove("ok");
+  setLinked(false); heard = Date.now();
+  const mine = es = new EventSource("/api/events?role=remote&pin=" + encodeURIComponent(pin));
+  es.onerror = async () => {
+    if (es !== mine) return;
+    setLinked(false);
+    if (mine.readyState !== 2) return;         // it tries again by itself
+    const r = await get("/api/remote/check", { headers: { "X-PIN": pin } }, 4000).catch(() => null);
+    if (es === mine && r && r.status === 403) showPin(PIN_CHANGED);      // otherwise the check above tries again
+  };
   es.onmessage = (e) => {
+    if (es !== mine) return;
+    heard = Date.now();
     const m = JSON.parse(e.data);
-    if (m.type === "live") {
+    if (m.type === "hello") hello(m);
+    else if (m.type === "live") {
       const on = m.kind !== "clear";
       $("badge").textContent = on ? "LIVE" : "OFF"; $("badge").classList.toggle("on", on);
       const label = m.kind === "bible" ? m.reference : m.label || (m.kind === "song" ? "Song" : m.kind);
@@ -577,6 +681,7 @@ function connect() {
     else if (m.type === "plan") { plan = m.plan; renderPlan(); }
   };
 }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && es && Date.now() - heard > 5000) connect(); });     // phone picked up again
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("full").classList.contains("hidden")) keepAwake(); });
 if (pin) tryPin(pin); else showPin();
 </script>

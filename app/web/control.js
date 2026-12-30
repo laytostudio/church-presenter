@@ -197,6 +197,22 @@ function showSlide(song, index) {
     { type: "song", label: songName(song), id: song.id, index, preview: slides[index].text.split("\n")[0] });
   markSlides();
 }
+// A message typed on the phone. An empty line in it starts another screen; Next goes through them and then
+// back to the verse, song or item that was on before the message (cursor.back).
+function showWords(screens, n, look, back) {
+  if (!back && cursor) { back = cursor.kind === "words" ? cursor.back : cursor; if (back) back = { ...back, cleared: false }; }
+  if (back && !["bible", "song", "plan"].includes(back.kind)) back = null;
+  goLive("text", screens[n], "", { kind: "words", screens, screen: n, look, back: back || null }, "Message · " + screens[0].split("\n")[0].slice(0, 60), { look });
+}
+function wordsStep(dir) {
+  const { screens, screen, look, back } = cursor, n = screen + dir;
+  if (!cursor.cleared && n >= 0 && n < screens.length) showWords(screens, n, look, back);
+  else if (!cursor.cleared && dir < 0) return;
+  else if (!back) { if (cursor.cleared) showWords(screens, screen, look, back); }
+  else if (back.kind === "bible") showVerses(back.book, back.chapter, back.v1, back.v2, back.part || 0);
+  else if (back.kind === "song") { const s = songById(back.id); if (s) showSlide(s, back.index); }
+  else runHooks("message", { type: "command", cmd: "plan", index: back.index });
+}
 function clearScreen() {
   cursor = cursor ? { ...cursor, cleared: true } : null;
   updateLiveUI(null);
@@ -232,7 +248,8 @@ function stepLive(dir) {
   } else if (cursor.kind === "song") {
     const to = songStep(dir);
     if (to) showSlide(to.song, to.index);
-  } else runHooks("step", dir);
+  } else if (cursor.kind === "words") wordsStep(dir);
+  else runHooks("step", dir);
 }
 function updateLiveUI(label) {
   const on = !!label;
@@ -762,7 +779,7 @@ function watchConnection() {
     if (m.type === "command") remoteCommand(m);
     else if (m.type === "live" && !cursor && m.kind !== "clear") {
       // the window was opened again while something is on screen: show what it is
-      cursor = m.cursor && (m.cursor.kind === "bible" || m.cursor.kind === "song") ? m.cursor : { kind: "restored" };
+      cursor = m.cursor && ["bible", "song", "words"].includes(m.cursor.kind) ? m.cursor : { kind: "restored" };
       updateLiveUI(m.kind === "bible" ? m.reference : m.label || m.kind);
     } else runHooks("message", m);
   };
@@ -784,11 +801,24 @@ async function remoteBible(id) {
     if (n) live(() => showVerses(cursor.book, cursor.chapter, Math.min(cursor.v1, n), Math.min(cursor.v2 || cursor.v1, n)));
   }
 }
+async function loadSongsQuietly() {      // a song was added on a phone: do not move this screen away from what is open
+  const r = await api("/api/songs");
+  songs = r.songs; books = r.books;
+  const s = currentSong && songById(currentSong.id);
+  if (s) openSong(s, true); else renderSongList();
+  runHooks("songs");
+}
 function remoteCommand(m) {
   if (m.cmd === "clear") { cursor = cursor ? { ...cursor, cleared: true } : null; updateLiveUI(null); return; }
   if (m.cmd === "look") { if (["bible", "song"].includes(m.data.kind)) setLook("layout_" + m.data.kind, m.data.value === "full" ? "full" : "lower"); return; }
   if (m.cmd === "bible") { remoteBible(String(m.data.id)); return; }
   if (m.cmd === "song") { remoteSong(String(m.data.id), +m.data.index || 0); return; }
+  if (m.cmd === "songs") { loadSongsQuietly(); return; }
+  if (m.cmd === "words") {
+    const screens = String(m.data.text || "").replace(/\r/g, "").split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (screens.length) live(() => showWords(screens, 0, m.data.look === "full" ? "full" : "lower"));
+    return;
+  }
   if (m.cmd === "planedit") { runHooks("message", m); return; }
   live(() => remoteCommandLive(m));
 }   // the phone has no preview: straight to live

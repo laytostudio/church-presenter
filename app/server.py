@@ -41,6 +41,7 @@ DATA_DIR = os.path.join(ROOT_DIR, "data")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
 
 PORT = int(os.environ.get("CP_PORT", "5100"))
+COMPUTER = os.environ.get("CP_COMPUTER") or socket.gethostname()
 
 DEFAULT_SETTINGS = {
     "bible": "KJV",
@@ -344,7 +345,7 @@ STATE = {"kind": "clear", "text": "", "reference": "", "version": 0}
 STATE_LOCK = threading.Lock()
 LISTENERS = {}          # queue -> role ("control", "output", "remote")
 LISTENERS_LOCK = threading.Lock()
-LIVE_FIELDS = ("kind", "text", "reference", "template", "media", "bg", "label", "cursor")
+LIVE_FIELDS = ("kind", "text", "reference", "template", "media", "bg", "label", "cursor", "look")
 
 
 def broadcast(message, roles=None):
@@ -784,6 +785,7 @@ def bg_path(name):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True      # send small answers at once (Wi-Fi phones otherwise wait for them)
     server_version = "ChurchPresenter/1.0"
 
     def log_message(self, *a):
@@ -989,14 +991,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "bad request"}, 400)
         if p == "/api/remote/command":
             cmd = str(body.get("cmd", ""))
-            if cmd not in ("next", "prev", "query", "plan", "clear", "nextitem", "look", "bible", "song", "planedit"):
+            if cmd not in ("next", "prev", "query", "plan", "clear", "nextitem", "look", "bible", "song", "planedit", "words"):
                 return self.send_json({"ok": False}, 400)
             if cmd != "clear" and CONTROLS["open"] <= 0:
                 return self.send_json({"ok": False, "error": "Church Presenter is not open on the computer."})
             if cmd == "clear":
                 set_live("clear", "", "")
                 broadcast({"type": "command", "cmd": "clear"}, roles={"control"})     # so Next brings the same verse back
-            elif cmd in ("look", "bible", "song", "planedit"):
+            elif cmd in ("look", "bible", "song", "planedit", "words"):
                 data = body.get("data")
                 if not isinstance(data, dict) or len(json.dumps(data)) > 50000:
                     return self.send_json({"ok": False, "error": "That is too long."}, 400)
@@ -1005,6 +1007,21 @@ class Handler(BaseHTTPRequestHandler):
                 broadcast({"type": "command", "cmd": cmd, "q": str(body.get("q", ""))[:120],
                            "index": int(body.get("index", -1))}, roles={"control"})
             return self.send_json({"ok": True})
+        if p == "/api/remote/song/save":          # a new song typed on a phone, or its words corrected
+            title, lyrics = str(body.get("title", "")).strip(), str(body.get("lyrics", "")).replace("\r\n", "\n").strip()
+            old = str(body.get("id") or "")
+            if not lyrics or len(lyrics) > 50000 or (not old and not safe_title(title).strip("_ ")) or not title and not old:
+                return self.send_json({"ok": False, "error": "Type the title and the words first."})
+            path = song_path(old or song_id_for(title))
+            if old and ("/" in old or "\\" in old or not os.path.isfile(path)):
+                return self.send_json({"ok": False, "error": "This song can only be changed on the computer."})
+            if not old and os.path.exists(path):
+                return self.send_json({"ok": False, "error": "There is already a song with this title. Give it another title."})
+            os.makedirs(SONG_DIR, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(lyrics + "\n")
+            broadcast({"type": "command", "cmd": "songs"}, roles={"control"})      # the computer's list shows it at once
+            return self.send_json({"ok": True, "id": old or song_id_for(title)})
         if p == "/api/remote/timer":
             if str(body.get("action", "")) in ("countdown_start", "countdown_pause", "countdown_resume", "countdown_reset",
                                                "sermon_start", "sermon_pause", "sermon_reset"):
@@ -1055,7 +1072,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send_json({"error": "bad request"}, 400)
         if p == "/api/show":
-            extra = {k: body[k] for k in ("template", "media", "bg", "label", "cursor") if k in body}
+            extra = {k: body[k] for k in ("template", "media", "bg", "label", "cursor", "look") if k in body}
             msg = set_live(str(body.get("kind", "bible")), str(body.get("text", "")), str(body.get("reference", "")), extra)
             return self.send_json({"ok": True, "version": msg["version"]})
         if p == "/api/timer":
@@ -1185,7 +1202,9 @@ class Handler(BaseHTTPRequestHandler):
         # the control window says role=control; when the last one closes, the app can quit by itself
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query or "")
         role = (query.get("role") or ["output"])[0]
-        if role not in ("control", "output", "remote") or (role == "remote" and not remote_ok(self)):
+        if role == "remote" and not remote_ok(self):      # e.g. a phone that still has another laptop's PIN
+            return self.send_json({"error": "Wrong PIN"}, 403)
+        if role not in ("control", "output", "remote"):
             role = "output"
         is_control = role == "control"
         self.send_response(200)
@@ -1201,6 +1220,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"retry: 500\n\n")
             first_msgs = [display_message(), first, timer_message()]
             if role == "remote":
+                # first of all: which computer this is, so a phone notices that it now talks to another one
+                first_msgs.insert(0, {"type": "hello", "computer": COMPUTER, "version": app_version()})
                 first_msgs.append({"type": "plan", "plan": CURRENT_PLAN})
                 first_msgs.append({"type": "next", **CURRENT_NEXT})
                 first_msgs.append({"type": "pic", "n": NDI["pic"]})
@@ -1214,9 +1235,10 @@ class Handler(BaseHTTPRequestHandler):
                     CONTROLS["seen"] = True
             while True:
                 try:
-                    data = q.get(timeout=3 if is_control else 15)   # control: notice a closed window quickly
+                    data = q.get(timeout=3 if role != "output" else 15)   # control: notice a closed window quickly
                 except queue.Empty:
-                    data = b": ping\n\n"
+                    # phones must see it, to notice when this computer is gone
+                    data = b'data: {"type": "alive"}\n\n' if role == "remote" else b": ping\n\n"
                 self.wfile.write(data)
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
@@ -1232,6 +1254,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64             # a phone opens several connections at once; the usual 5 turns some away
     allow_reuse_address = False
 
     def handle_error(self, request, client_address):

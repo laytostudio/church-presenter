@@ -361,6 +361,15 @@ function whatNext() {         // what the Next button will put on screen
     const sl = splitSlides(to.song.lyrics)[to.index];
     return { title: `${songName(to.song)} — ${sl.label || "slide " + (to.index + 1)}`, text: sl.text, id: to.song.id, index: to.index };
   }
+  if (cursor.kind === "words") {
+    const { screens, screen, back } = cursor;
+    if (!cursor.cleared && screen + 1 < screens.length) return { title: "Message", text: screens[screen + 1] };
+    if (!back) return cursor.cleared ? { title: "Message", text: screens[screen] } : null;
+    if (back.kind === "bible") { const t = versesText(back.book, back.chapter, back.v1, back.v2, back.part || 0); return { title: t.reference, text: t.text }; }
+    if (back.kind === "plan") return svc.items[back.index] ? describeItem(svc.items[back.index]) : null;
+    const s = songById(back.id), sl = s && splitSlides(s.lyrics)[back.index];
+    return sl ? { title: `${songName(s)} — ${sl.label || "slide " + (back.index + 1)}`, text: sl.text, id: s.id, index: back.index } : null;
+  }
   if (cursor.kind !== "plan") return null;
   const it = svc.items[cursor.index];
   if (cursor.cleared) return it ? describeItem(it) : null;
@@ -369,7 +378,8 @@ function whatNext() {         // what the Next button will put on screen
   return after ? describeItem(after) : null;
 }
 function songNow() {          // every slide of the song that is on screen (also after Clear), exactly as split here
-  const s = cursor && cursor.kind === "song" && songById(cursor.id);
+  const c = cursor && cursor.kind === "words" ? cursor.back : cursor;        // a message over a song: the song stays listed
+  const s = c && c.kind === "song" && songById(c.id);
   return s ? { id: s.id, name: (s.book ? bookCode(s.book) + " " : "") + songName(s), slides: splitSlides(s.lyrics) } : null;
 }
 let nextSent = "", nextTimer = null;

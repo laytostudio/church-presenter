@@ -164,10 +164,16 @@ and run the timers. "Big view for the pulpit" shows the sermon timer large.
                   "Next" shows the words that come when you press Next.
                   When a song is on, all its slides are listed: tap any one
                   to show it. ON SCREEN and NEXT are marked on them.
+                  "Type a message for the screen" puts your own words on at
+                  once: lower third or full screen (the projector always
+                  fills the screen). Clear takes it off; Next brings back the
+                  verse or song that was on before.
   Songs tab ..... pick a hymn book or "My songs", or search by title, number
                   or words. Tap a song to see its verses (nothing goes on
                   screen yet), then tap a verse to show it.
                   "+ Add to the Order" puts the song in the Order of Service.
+                  "+ New song" saves a song you type into My songs (nothing
+                  goes on screen yet). "Correct the words" changes it.
   Order tab ..... tap an item to open it (nothing goes on screen yet), then
                   "Show on screen", or tap a verse of a song, or "Edit this
                   item". Choose or make ("New") an Order of Service; "Edit" lets you
@@ -175,6 +181,10 @@ and run the timers. "Big view for the pulpit" shows the sermon timer large.
                   while you edit. "Done" when finished.
   Auto / Light / Dark at the top changes only that phone.
   Changes made on the phone appear on the computer and are saved by themselves.
+  If the computer is switched off or the Wi-Fi drops, the phone says "Not
+  connected" in red and keeps trying by itself.
+  Moving to another laptop: open the address shown on THAT laptop (Settings >
+  Phone remote) and type its PIN. Every computer has its own address and PIN.
 Needs network mode (Settings > vMix & Network > "On another computer").
 
 

@@ -90,6 +90,7 @@ function applyDisplay() {
 // Bible verses and songs (and typed words) can each be lower third or full screen on the stream
 function layoutFor(kind) {
   if (!isStream) return "full";
+  if (live.look === "full" || live.look === "lower") return live.look;       // a message typed on the phone says where it goes
   return (display[kind === "bible" ? "layout_bible" : "layout_song"] || display.stream_layout) === "full" ? "full" : "lower";
 }
 
@@ -145,7 +146,7 @@ function render(force) {
   const kind = live.kind;
   // reset layers
   show("tpl", false); show("mediaLayer", kind === "media"); show("shade", false); show("dim", false);
-  if (kind !== "media") $("mediaLayer").replaceChildren();
+  if (kind !== "media") { $("mediaLayer").replaceChildren(); $("mediaLayer").dataset.file = ""; }   // forget it too, or the same file stays blank next time
   if (kind === "clear" || (!live.text && ["bible", "song", "text"].includes(kind))) {
     show("box", false);
     // projector keeps its normal background; the stream goes see-through
@@ -195,11 +196,13 @@ function render(force) {
         v.src = CP.fileUrl(m.file) + (stillVideo ? "#t=1" : "");
         v.loop = !!m.loop; v.muted = stillVideo || !m.sound; v.playsInline = true; v.style.objectFit = fitMode;
         if (!stillVideo) { v.autoplay = true; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }
+        v.onerror = () => { layer.dataset.file = ""; };      // did not load: showing it again tries again
         layer.append(v);
       } else {
-        const i = document.createElement("img"); i.src = CP.fileUrl(m.file); i.style.objectFit = fitMode; layer.append(i);
+        const i = document.createElement("img"); i.onerror = () => { layer.dataset.file = ""; }; i.src = CP.fileUrl(m.file); layer.append(i);
       }
     }
+    if (layer.firstChild) layer.firstChild.style.objectFit = fitMode;
     const v = layer.querySelector("video");
     if (v && m.action === "pause") v.pause();
     if (v && !onPhone && m.action === "play") v.play().catch(() => {});
