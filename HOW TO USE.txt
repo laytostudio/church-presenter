@@ -19,6 +19,8 @@ Nothing to install: it uses Python and Microsoft Edge.
 PREVIEW FIRST, THEN LIVE (safe for live streaming)
 --------------------------------------------------
 On the right there are two pictures: PREVIEW (blue, top) and LIVE (below).
+They show what is really going out, by themselves: with vMix or OBS connected,
+the picture it is getting; with only a projector, the projector's picture.
   - ONE click on a verse, song slide, Order of Service item or picture only
     puts it in PREVIEW. Nothing changes on the projector or in vMix.
   - DOUBLE-click it to put it on screen straight away.
@@ -139,6 +141,10 @@ with no words. Play / Pause / Restart, Loop, Sound and Fit are on the right.
 "Get more graphics": links to websites with free church graphics. Download
 what you like for your church, then click "Import downloaded files".
 Those files stay on your computer; they are not part of Church Presenter.
+Every picture and video is stretched to fill the whole screen by itself.
+To change one, click it, then "Size on screen": Stretch to the screen | Fill,
+cut the edges | Whole picture, bars at the sides. The app remembers your
+choice for that picture or video.
 
 
 TIMERS (Timer tab)

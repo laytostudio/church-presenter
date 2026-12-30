@@ -345,6 +345,8 @@ STATE = {"kind": "clear", "text": "", "reference": "", "version": 0}
 STATE_LOCK = threading.Lock()
 LISTENERS = {}          # queue -> role ("control", "output", "remote")
 LISTENERS_LOCK = threading.Lock()
+SCREENS = {}            # queue -> "stream" or "projector": the real output pages that are open (not the small pictures)
+SCREENS_SAID = {"last": None}
 LIVE_FIELDS = ("kind", "text", "reference", "template", "media", "bg", "label", "cursor", "look")
 
 
@@ -358,6 +360,32 @@ def broadcast(message, roles=None):
                 q.put_nowait(data)
             except queue.Full:
                 pass
+
+
+def screen_of(search):
+    """Which real screen an output page is, from its address: "stream", "projector" or "" (a small picture)."""
+    q = urllib.parse.parse_qs(search or "")
+    get = lambda k: (q.get(k) or [""])[0]
+    if get("preview") == "1" or get("phone") == "1" or get("fade") == "0":       # fade=0: the NDI sender's own page
+        return ""
+    return "stream" if get("layout") in ("lower", "stream") else "projector"
+
+
+def screens_message():
+    """What is receiving our picture now, so the control window's small pictures show the right one."""
+    with LISTENERS_LOCK:
+        kinds = set(SCREENS.values())
+    ndi = NDI["status"]
+    on = ndi.get("state") == "on"
+    return {"type": "screens", "stream": "stream" in kinds or (on and bool(ndi.get("receivers"))),
+            "projector": "projector" in kinds, "ndi": on}
+
+
+def screens_changed():
+    m = screens_message()
+    if m != SCREENS_SAID["last"]:
+        SCREENS_SAID["last"] = m
+        broadcast(m, roles={"control"})
 
 
 def set_live(kind, text, reference, extra=None):
@@ -655,6 +683,7 @@ def ndi_apply():
                 NDI["proc"] = None
                 proc.kill()
                 ndi_new_picture(0)
+    screens_changed()
 
 
 def ndi_watch(proc):
@@ -679,11 +708,15 @@ def ndi_watch(proc):
         with NDI_LOCK:
             if NDI["proc"] is proc:
                 NDI["status"] = last
+        screens_changed()
     proc.wait()
     with NDI_LOCK:
         if NDI["proc"] is not proc:
             return                              # switched off on purpose
         NDI["proc"] = None
+        if NDI["status"].get("state") == "on":
+            NDI["status"] = {"state": "starting"}
+    screens_changed()
     NDI["shot"] = 0
     ndi_new_picture(0)
     if last.get("state") in ("no-library", "error"):
@@ -1207,6 +1240,10 @@ class Handler(BaseHTTPRequestHandler):
         if role not in ("control", "output", "remote"):
             role = "output"
         is_control = role == "control"
+        screen = ""
+        if role == "output":        # the page says its own address; an older page still open in vMix: the browser says it
+            screen = screen_of(query["page"][0] if "page" in query
+                               else urllib.parse.urlparse(self.headers.get("Referer") or "?preview=1").query)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
@@ -1225,17 +1262,23 @@ class Handler(BaseHTTPRequestHandler):
                 first_msgs.append({"type": "plan", "plan": CURRENT_PLAN})
                 first_msgs.append({"type": "next", **CURRENT_NEXT})
                 first_msgs.append({"type": "pic", "n": NDI["pic"]})
+            if is_control:
+                first_msgs.append(screens_message())
             for m in first_msgs:
                 self.wfile.write(("data: " + json.dumps(m, ensure_ascii=False) + "\n\n").encode("utf-8"))
             self.wfile.flush()
             with LISTENERS_LOCK:
                 LISTENERS[q] = role
+                if screen:
+                    SCREENS[q] = screen
                 if is_control:
                     CONTROLS["open"] += 1
                     CONTROLS["seen"] = True
+            if screen:
+                screens_changed()
             while True:
                 try:
-                    data = q.get(timeout=3 if role != "output" else 15)   # control: notice a closed window quickly
+                    data = q.get(timeout=3)              # short: notice a closed window quickly
                 except queue.Empty:
                     # phones must see it, to notice when this computer is gone
                     data = b'data: {"type": "alive"}\n\n' if role == "remote" else b": ping\n\n"
@@ -1246,9 +1289,12 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             with LISTENERS_LOCK:
                 LISTENERS.pop(q, None)
+                SCREENS.pop(q, None)
                 if is_control:
                     CONTROLS["open"] -= 1
                     CONTROLS["left_at"] = time.time()
+            if screen:
+                screens_changed()
             self.close_connection = True
 
 

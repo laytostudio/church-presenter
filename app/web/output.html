@@ -187,7 +187,7 @@ function render(force) {
     setBackground("color:#000000");
     show("bgwrap", true);
     const layer = $("mediaLayer");
-    const fitMode = m.fit === "contain" ? "contain" : "cover";
+    const fitMode = m.fit === "contain" || m.fit === "cover" ? m.fit : "fill";      // fill = stretch to the screen
     if (!layer.dataset.file || layer.dataset.file !== m.file || force) {
       layer.dataset.file = m.file || "";
       layer.replaceChildren();
@@ -266,7 +266,7 @@ if (localFeed) addEventListener("message", (e) => {
   live = e.data; render(true);
 });
 function connect() {
-  const es = new EventSource("/api/events?role=output");
+  const es = new EventSource("/api/events?role=output&page=" + encodeURIComponent(location.search.slice(1)));
   es.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === "display") { display = m.display; applyDisplay(); }

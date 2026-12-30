@@ -154,7 +154,7 @@
       </div>
       <label class="check"><input type="checkbox" id="mLoop" checked> Loop (play again at the end)</label>
       <label class="check"><input type="checkbox" id="mSound"> Sound on</label>
-      <label class="field">Fit <select id="mFit"><option value="cover">Fill the screen</option><option value="contain">Show the whole picture</option></select></label>
+      <label class="field" title="Remembered for each picture and video">Size on screen <select id="mFit"><option value="fill">Stretch to the screen</option><option value="cover">Fill, cut the edges</option><option value="contain">Whole picture, bars at the sides</option></select></label>
       <div class="row-btns"><button id="mToPlan" class="small">+ Add to Order of Service</button><button id="mClear" class="small danger">Clear · Esc</button></div>
     </aside>
   </div>
@@ -364,7 +364,6 @@
       <div class="live-head pv-head">
         <span class="badge pv-badge">PREVIEW</span>
         <span id="pvLabel" class="pv-label"></span>
-        <span class="seg"><button class="segbtn active" data-prev="full">Projector</button><button class="segbtn" data-prev="lower">Stream</button></span>
       </div>
       <div class="preview pv-box" id="pvBox" title="Click to put this on screen (live)">
         <iframe id="pvFrame" src="/output?layout=full&preview=1&feed=local" tabindex="-1"></iframe>

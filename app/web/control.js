@@ -690,13 +690,26 @@ $("prevBtn").onclick = () => step(-1);
 $("nextBtn").onclick = () => step(1);
 $("clearBtn").onclick = clearScreen;
 document.querySelectorAll("#live button").forEach((b) => b.addEventListener("mouseup", () => b.blur()));
-// Projector / Stream: which output the two small pictures (Preview and Live) show
+// The two small pictures (Preview and Live) show what is really going out, by themselves:
+// vMix / OBS connected -> the stream picture; otherwise the projector picture (NDI on and no projector open: the stream).
+let screens = { stream: false, projector: false, ndi: false }, screensTimer = null, lookUntil = 0;
+function followScreens() {
+  clearTimeout(screensTimer);
+  const wait = lookUntil - Date.now();
+  if (wait > 0) { screensTimer = setTimeout(followScreens, wait); setPreviewLayout("lower"); return; }
+  setPreviewLayout(screens.stream || (screens.ndi && !screens.projector) ? "lower" : "full");
+}
+hooks.message.push((m) => {
+  if (m.type !== "screens") return;
+  const lost = screens.stream && !m.stream;
+  screens = m;
+  clearTimeout(screensTimer);
+  if (lost) screensTimer = setTimeout(followScreens, 3000); else followScreens();      // vMix reloading its page is not "gone"
+});
 function setPreviewLayout(lay) {
-  document.querySelectorAll(".segbtn").forEach((x) => x.classList.toggle("active", x.dataset.prev === lay));
   if (!$("previewFrame").src.includes("layout=" + lay)) $("previewFrame").src = "/output?preview=1&layout=" + lay;
   if (!$("pvFrame").src.includes("layout=" + lay)) $("pvFrame").src = "/output?preview=1&feed=local&layout=" + lay;
 }
-document.querySelectorAll(".segbtn").forEach((b) => b.onclick = () => setPreviewLayout(b.dataset.prev));
 function scalePreview() {
   document.querySelectorAll(".preview").forEach((box) => { const f = box.querySelector("iframe"); if (f) f.style.transform = `scale(${box.clientWidth / 1920})`; });
 }
@@ -743,8 +756,9 @@ function markLook() {
 async function setLook(key, value) {
   settings = await api("/api/settings", { display: { [key]: value } });
   markLook();
-  // show the stream look in the little preview so you can see the change
-  setPreviewLayout("lower");
+  // vMix not connected yet: show the stream look for a moment so you can see the change
+  lookUntil = Date.now() + 8000;
+  followScreens();
 }
 document.querySelectorAll("[data-look] button").forEach((b) => b.onclick = () => setLook("layout_" + b.parentElement.dataset.look, b.dataset.v));
 document.querySelectorAll("[data-style]").forEach((s) => s.onchange = () => setLook(`style_${s.dataset.style}_${layoutOf(s.dataset.style)}`, s.value));

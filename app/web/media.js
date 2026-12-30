@@ -18,6 +18,7 @@ async function loadMedia() {
   renderMedia();
 }
 function renderMedia() {
+  $("mFit").value = fitOf(fitFile()); $("mFit").disabled = !fitFile();
   const grid = $("mediaGrid");
   if (!mediaFiles.length) { grid.replaceChildren(el("div", "empty", "No pictures or videos yet. Click “+ Add pictures or videos”.")); return; }
   const files = [...mediaFiles.filter(CP.isVideo), ...mediaFiles.filter((n) => !CP.isVideo(n))];
@@ -55,13 +56,16 @@ function renderMedia() {
     return t;
   }));
 }
-function mediaOpts() { return { loop: $("mLoop").checked, sound: $("mSound").checked, fit: $("mFit").value }; }
+function mediaOpts() { return { loop: $("mLoop").checked, sound: $("mSound").checked }; }
+// size on screen: stretched to the screen, unless another choice was made for that picture or video
+const fitOf = (file) => store.get("mediaFits", {})[file] || "fill";
+const fitFile = () => mediaSel || mediaLive?.file || "";
 function showMedia(file, cur, action) {
-  const media = { file, ...mediaOpts() };
+  const media = { file, ...mediaOpts(), fit: fitOf(file) };
   if (action) media.action = action;
   goLive("media", "", "", cur || { kind: "media", file }, (CP.isVideo(file) ? "Video · " : "Picture · ") + file.replace(/\.[^.]+$/, ""), { media });
 }
-hooks.medialive.push((media) => { mediaLive = media; renderMediaNow(); renderMedia(); });
+hooks.medialive.push((media) => { mediaLive = media; mediaSel = media.file; renderMediaNow(); renderMedia(); });
 function renderMediaNow() {
   const on = mediaLive && cursor && (cursor.kind === "media" || (cursor.kind === "plan" && svc.items[cursor.index]?.type === "media")) && !cursor.cleared;
   $("mediaNow").textContent = on ? mediaLive.file : "No picture or video showing.";
@@ -72,8 +76,15 @@ const resend = (action) => { if (mediaLive && !cursor?.cleared) live(() => showM
 $("mPlay").onclick = () => resend("play");
 $("mPause").onclick = () => resend("pause");
 $("mRestart").onclick = () => resend("restart");
-for (const id of ["mLoop", "mSound", "mFit"]) $(id).onchange = () => { store.set("mediaOpts", mediaOpts()); resend(); };
-{ const o = store.get("mediaOpts", null); if (o) { $("mLoop").checked = !!o.loop; $("mSound").checked = !!o.sound; $("mFit").value = o.fit || "cover"; } }
+for (const id of ["mLoop", "mSound"]) $(id).onchange = () => { store.set("mediaOpts", mediaOpts()); resend(); };
+{ const o = store.get("mediaOpts", null); if (o) { $("mLoop").checked = !!o.loop; $("mSound").checked = !!o.sound; } }
+$("mFit").onchange = () => {
+  const f = fitFile(), fits = store.get("mediaFits", {});
+  if ($("mFit").value === "fill") delete fits[f]; else fits[f] = $("mFit").value;
+  store.set("mediaFits", fits);
+  if (pending && pending.kind === "media" && pending.extra.media.file === f) { pending.extra.media.fit = fitOf(f); postPreview(); }
+  if (mediaLive && mediaLive.file === f && cursor && (cursor.kind === "media" || (cursor.kind === "plan" && svc.items[cursor.index]?.type === "media"))) resend();
+};
 $("mClear").onclick = clearScreen;
 $("mToPlan").onclick = () => { const f = mediaSel || mediaLive?.file; if (!f) return toast("Click a picture or video first."); svcAddMedia(f); };
 $("openMediaFolder").onclick = () => api("/api/open-folder", { which: "backgrounds" });
